@@ -92,13 +92,14 @@
     },
     {
       "id": "kali-proot",
-      "name": "Kali Linux tools via PRoot",
-      "source": "kali",
+      "name": "Kali Linux via PRoot",
+      "source": "termux-official",
       "package": "proot-distro",
       "compatibility": "proot-linux",
-      "purpose": "Run supported userland tools in an isolated Linux distribution",
+      "purpose": "Install the Termux PRoot launcher, then create a Kali userland environment",
       "risk": "medium",
-      "installable": true
+      "installable": true,
+      "distribution": "Kali Linux"
     }
   ],
   "policy": {
