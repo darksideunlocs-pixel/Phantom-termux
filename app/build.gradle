@@ -24,6 +24,7 @@ android {
 
     dependencies {
         implementation "androidx.annotation:annotation:1.9.0"
+        implementation "androidx.biometric:biometric:1.1.0"
         implementation "androidx.core:core:1.13.1"
         implementation "androidx.drawerlayout:drawerlayout:1.2.0"
         implementation "androidx.preference:preference:1.2.1"
@@ -40,6 +41,24 @@ android {
         implementation project(":termux-shared")
     }
 
+    flavorDimensions "edition"
+
+    productFlavors {
+        core {
+            dimension "edition"
+            // Termux's bootstrap binaries and shared library currently require com.termux.
+            // Both flavors therefore remain mutually exclusive installs until a PHANTOM-prefix
+            // bootstrap is rebuilt and validated.
+            applicationId "com.termux"
+            versionNameSuffix "-phantom-core"
+        }
+        full {
+            dimension "edition"
+            applicationId "com.termux"
+            versionNameSuffix "-phantom-full"
+        }
+    }
+
     defaultConfig {
         minSdkVersion project.properties.minSdkVersion.toInteger()
         targetSdkVersion project.properties.targetSdkVersion.toInteger()
@@ -52,7 +71,7 @@ android {
         buildConfigField "String", "TERMUX_PACKAGE_VARIANT", "\"" + project.ext.packageVariant + "\"" // Used by TermuxApplication class
 
         manifestPlaceholders.TERMUX_PACKAGE_NAME = "com.termux"
-        manifestPlaceholders.TERMUX_APP_NAME = "Termux"
+        manifestPlaceholders.TERMUX_APP_NAME = "PHANTOM TERMUX"
         manifestPlaceholders.TERMUX_API_APP_NAME = "Termux:API"
         manifestPlaceholders.TERMUX_BOOT_APP_NAME = "Termux:Boot"
         manifestPlaceholders.TERMUX_FLOAT_APP_NAME = "Termux:Float"
@@ -77,24 +96,28 @@ android {
         }
     }
 
+    // Production signing material is supplied only by the repository owner through
+    // protected local environment variables. Never embed passwords or keys in source.
     signingConfigs {
-        debug {
-            storeFile file('testkey_untrusted.jks')
-            keyAlias 'alias'
-            storePassword 'xrj45yWGLbsO7W0v'
-            keyPassword 'xrj45yWGLbsO7W0v'
+        release {
+            storeFile file(System.getenv("PHANTOM_KEYSTORE_PATH") ?: "missing-phantom-release.jks")
+            storePassword System.getenv("PHANTOM_KEYSTORE_PASSWORD") ?: ""
+            keyAlias System.getenv("PHANTOM_KEY_ALIAS") ?: ""
+            keyPassword System.getenv("PHANTOM_KEY_PASSWORD") ?: ""
         }
     }
+
 
     buildTypes {
         release {
             minifyEnabled true
             shrinkResources false // Reproducible builds
+            signingConfig signingConfigs.release
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
 
         debug {
-            signingConfig signingConfigs.debug
+
         }
     }
 
@@ -132,10 +155,10 @@ android {
         variant.outputs.all { output ->
             if (variant.buildType.name == "debug") {
                 def abi = output.getFilter(com.android.build.OutputFile.ABI)
-                outputFileName = new File("termux-app_" + (apkVersionTag ? apkVersionTag : project.ext.packageVariant + "-" + "debug") + "_" + (abi ? abi : "universal") + ".apk")
+                outputFileName = new File("phantom-termux-" + variant.flavorName + "_" + (abi ? abi : "universal") + "-debug.apk")
             } else if (variant.buildType.name == "release") {
                 def abi = output.getFilter(com.android.build.OutputFile.ABI)
-                outputFileName = new File("termux-app_" + (apkVersionTag ? apkVersionTag : project.ext.packageVariant + "-" + "release") + "_" + (abi ? abi : "universal") + ".apk")
+                outputFileName = new File("phantom-termux-" + variant.flavorName + "_" + (abi ? abi : "universal") + "-release.apk")
             }
         }
     }
@@ -145,9 +168,100 @@ android {
     }
 }
 
+// Refuse production packaging until a PHANTOM-prefix bootstrap and identity migration exist.
+tasks.register("verifyPhantomReleaseIdentity") {
+    doLast {
+        def gradleSource = file("build.gradle").getText("UTF-8")
+        def appIds = (gradleSource =~ /applicationId\s+"([^"]+)"/).collect { it[1] }
+        if (appIds != ["com.phantom.termux", "com.phantom.termux"]) {
+            throw new GradleException("Release blocked: both editions must use the migrated com.phantom.termux application ID.")
+        }
+        def packagePlaceholderAssignment = "manifestPlaceholders.TERMUX_PACKAGE_NAME" + " = " + "\"com.phantom.termux\""
+        if (!gradleSource.contains(packagePlaceholderAssignment)) {
+            throw new GradleException("Release blocked: Termux manifest authorities and permissions have not been migrated.")
+        }
+        def bootstrapFunctionMarker = ["def", "preparePhantomBootstrapBundle()"].join(" ")
+        def bootstrapCallMarker = ["if", "(preparePhantomBootstrapBundle())"].join(" ")
+        if (!gradleSource.contains(bootstrapFunctionMarker) ||
+            !gradleSource.contains(bootstrapCallMarker)) {
+            throw new GradleException("Release blocked: Gradle is not wired to verify and embed the PHANTOM-prefix bootstrap manifest.")
+        }
+        def bootstrapDir = file("src/main/cpp/phantom-bootstrap")
+        def manifestFile = new File(bootstrapDir, "manifest.json")
+        if (!manifestFile.isFile()) {
+            throw new GradleException("Release blocked: PHANTOM bootstrap manifest is missing.")
+        }
+        def manifest = new groovy.json.JsonSlurper().parse(manifestFile)
+        if (manifest.application_id != "com.phantom.termux" ||
+            manifest.prefix != "/data/data/com.phantom.termux/files/usr") {
+            throw new GradleException("Release blocked: bootstrap manifest does not declare the PHANTOM package and prefix.")
+        }
+        if (manifest.patch_set != "phantom-minimal-bootstrap-v1") {
+            throw new GradleException("Release blocked: bootstrap manifest does not identify the reviewed PHANTOM source overlay.")
+        }
+        def requiredAbis = ["aarch64", "arm", "i686", "x86_64"]
+        if (!(manifest.archives instanceof Map) || !manifest.archives.keySet().containsAll(requiredAbis)) {
+            throw new GradleException("Release blocked: bootstrap manifest must hash all four supported ABI archives.")
+        }
+        requiredAbis.each { abi ->
+            def archive = new File(bootstrapDir, abi + ".zip")
+            def expected = manifest.archives[abi]
+            if (!archive.isFile() || !(expected instanceof String) || !(expected ==~ /[0-9a-f]{64}/)) {
+                throw new GradleException("Release blocked: missing or invalid PHANTOM bootstrap archive for " + abi)
+            }
+            def digest = java.security.MessageDigest.getInstance("SHA-256")
+            archive.withInputStream { stream ->
+                byte[] buffer = new byte[8192]
+                int count
+                while ((count = stream.read(buffer)) > 0) digest.update(buffer, 0, count)
+            }
+            def actual = digest.digest().encodeHex().toString()
+            if (actual != expected) {
+                throw new GradleException("Release blocked: PHANTOM bootstrap hash mismatch for " + abi)
+            }
+        }
+    }
+}
+
+// Every Release task must validate owner-supplied signing material before packaging.
+tasks.register("verifyPhantomReleaseSigning") {
+    doLast {
+        def required = [
+            "PHANTOM_KEYSTORE_PATH",
+            "PHANTOM_KEYSTORE_PASSWORD",
+            "PHANTOM_KEY_ALIAS",
+            "PHANTOM_KEY_PASSWORD"
+        ]
+        def missing = required.findAll { !System.getenv(it) }
+        if (!missing.isEmpty()) {
+            throw new GradleException("Release signing blocked: missing protected environment variables: " + missing.join(", "))
+        }
+        def keystore = file(System.getenv("PHANTOM_KEYSTORE_PATH"))
+        if (!keystore.isFile()) {
+            throw new GradleException("Release signing blocked: PHANTOM_KEYSTORE_PATH does not point to a file")
+        }
+    }
+}
+// Attach release gates only to APK/AAB packaging entry points. Unit-test variants
+// also contain "Release" in their task names and must remain runnable without keys.
+def phantomReleasePackagingTasks = [
+    "assembleCoreRelease",
+    "assembleFullRelease",
+    "bundleCoreRelease",
+    "bundleFullRelease",
+    "packageCoreRelease",
+    "packageFullRelease"
+] as Set
+
+tasks.configureEach { task ->
+    if (phantomReleasePackagingTasks.contains(task.name)) {
+        task.dependsOn(tasks.named("verifyPhantomReleaseIdentity"))
+        task.dependsOn(tasks.named("verifyPhantomReleaseSigning"))
+    }
+}
+
 dependencies {
     testImplementation "junit:junit:4.13.2"
-    testImplementation "org.robolectric:robolectric:4.10"
     coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:1.1.5"
 }
 
@@ -207,6 +321,57 @@ def downloadBootstrap(String arch, String expectedChecksum, String version) {
     }
 }
 
+// If a verified PHANTOM-prefix bundle is present, embed its archives into the native
+// bootstrap blob inputs. Without the bundle, retain upstream Termux bootstrap behavior.
+def preparePhantomBootstrapBundle() {
+    def bootstrapDir = file("src/main/cpp/phantom-bootstrap")
+    def manifestFile = new File(bootstrapDir, "manifest.json")
+    if (!manifestFile.isFile()) return false
+
+    def manifest = new groovy.json.JsonSlurper().parse(manifestFile)
+    if (manifest.application_id != "com.phantom.termux" ||
+        manifest.prefix != "/data/data/com.phantom.termux/files/usr" ||
+        manifest.source_repository != "https://github.com/termux/termux-packages" ||
+        !(manifest.source_commit instanceof String) ||
+        !(manifest.source_commit ==~ /[0-9a-f]{40}/)) {
+        throw new GradleException("Invalid PHANTOM bootstrap manifest identity or source provenance.")
+    }
+    if (packageVariant != "apt-android-7") {
+        throw new GradleException("PHANTOM bootstrap bundle supports apt-android-7 only; refusing incompatible variant: " + packageVariant)
+    }
+
+    def requiredAbis = ["aarch64", "arm", "i686", "x86_64"]
+    if (!(manifest.archives instanceof Map) || !manifest.archives.keySet().containsAll(requiredAbis)) {
+        throw new GradleException("PHANTOM bootstrap manifest must contain hashes for all four supported ABIs.")
+    }
+
+    requiredAbis.each { arch ->
+        def source = new File(bootstrapDir, arch + ".zip")
+        def expected = manifest.archives[arch]
+        if (!source.isFile() || !(expected instanceof String) || !(expected ==~ /[0-9a-f]{64}/)) {
+            throw new GradleException("Missing PHANTOM bootstrap archive or invalid SHA-256 for " + arch)
+        }
+        def digest = java.security.MessageDigest.getInstance("SHA-256")
+        source.withInputStream { stream ->
+            byte[] buffer = new byte[8192]
+            int count
+            while ((count = stream.read(buffer)) > 0) digest.update(buffer, 0, count)
+        }
+        def actual = digest.digest().encodeHex().toString()
+        if (actual != expected) {
+            throw new GradleException("PHANTOM bootstrap SHA-256 mismatch for " + arch)
+        }
+        def nativeInput = file("src/main/cpp/bootstrap-" + arch + ".zip")
+        java.nio.file.Files.copy(
+            source.toPath(),
+            nativeInput.toPath(),
+            java.nio.file.StandardCopyOption.REPLACE_EXISTING
+        )
+    }
+    logger.quiet("Using verified PHANTOM-prefix bootstrap bundle from " + bootstrapDir)
+    return true
+}
+
 clean {
     doLast {
         def tree = fileTree(new File(projectDir, 'src/main/cpp'))
@@ -218,6 +383,9 @@ clean {
 task downloadBootstraps() {
     doLast {
         def packageVariant = project.ext.packageVariant
+        if (preparePhantomBootstrapBundle()) {
+            return
+        }
         if (packageVariant == "apt-android-7") {
             def version = "2026.02.12-r1" + "%2B" + "apt.android-7"
             downloadBootstrap("aarch64", "ea2aeba8819e517db711f8c32369e89e7c52cee73e07930ff91185e1ab93f4f3", version)
