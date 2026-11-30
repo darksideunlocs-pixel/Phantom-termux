@@ -60,6 +60,7 @@ class PhantomBootstrapPackagerTests(unittest.TestCase):
                 "/data/data/com.phantom.termux/files/usr",
             )
             self.assertEqual(manifest["source_commit"], SOURCE_COMMIT)
+            self.assertEqual(manifest["patch_set"], "phantom-minimal-bootstrap-v1")
             self.assertEqual(set(manifest["archives"]), set(ARCHES))
             for arch in ARCHES:
                 archive = output / f"{arch}.zip"
