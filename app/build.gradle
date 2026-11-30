@@ -168,6 +168,54 @@ android {
     }
 }
 
+// Refuse production packaging until a PHANTOM-prefix bootstrap and identity migration exist.
+tasks.register("verifyPhantomReleaseIdentity") {
+    doLast {
+        def gradleSource = file("build.gradle").getText("UTF-8")
+        def appIds = (gradleSource =~ /applicationId\\s+"([^"]+)"/).collect { it[1] }
+        if (appIds != ["com.phantom.termux", "com.phantom.termux"]) {
+            throw new GradleException("Release blocked: both editions must use the migrated com.phantom.termux application ID.")
+        }
+        if (!gradleSource.contains('manifestPlaceholders.TERMUX_PACKAGE_NAME = "com.phantom.termux"')) {
+            throw new GradleException("Release blocked: Termux manifest authorities and permissions have not been migrated.")
+        }
+        if (!gradleSource.contains("PHANTOM_BOOTSTRAP_MANIFEST")) {
+            throw new GradleException("Release blocked: Gradle is not wired to the PHANTOM-prefix bootstrap manifest.")
+        }
+        def bootstrapDir = file("src/main/cpp/phantom-bootstrap")
+        def manifestFile = new File(bootstrapDir, "manifest.json")
+        if (!manifestFile.isFile()) {
+            throw new GradleException("Release blocked: PHANTOM bootstrap manifest is missing.")
+        }
+        def manifest = new groovy.json.JsonSlurper().parse(manifestFile)
+        if (manifest.application_id != "com.phantom.termux" ||
+            manifest.prefix != "/data/data/com.phantom.termux/files/usr") {
+            throw new GradleException("Release blocked: bootstrap manifest does not declare the PHANTOM package and prefix.")
+        }
+        def requiredAbis = ["aarch64", "arm", "i686", "x86_64"]
+        if (!(manifest.archives instanceof Map) || !manifest.archives.keySet().containsAll(requiredAbis)) {
+            throw new GradleException("Release blocked: bootstrap manifest must hash all four supported ABI archives.")
+        }
+        requiredAbis.each { abi ->
+            def archive = new File(bootstrapDir, abi + ".zip")
+            def expected = manifest.archives[abi]
+            if (!archive.isFile() || !(expected instanceof String) || !(expected ==~ /[0-9a-f]{64}/)) {
+                throw new GradleException("Release blocked: missing or invalid PHANTOM bootstrap archive for " + abi)
+            }
+            def digest = java.security.MessageDigest.getInstance("SHA-256")
+            archive.withInputStream { stream ->
+                byte[] buffer = new byte[8192]
+                int count
+                while ((count = stream.read(buffer)) > 0) digest.update(buffer, 0, count)
+            }
+            def actual = digest.digest().encodeHex().toString()
+            if (actual != expected) {
+                throw new GradleException("Release blocked: PHANTOM bootstrap hash mismatch for " + abi)
+            }
+        }
+    }
+}
+
 // Every Release task must validate owner-supplied signing material before packaging.
 tasks.register("verifyPhantomReleaseSigning") {
     doLast {
@@ -188,7 +236,10 @@ tasks.register("verifyPhantomReleaseSigning") {
     }
 }
 tasks.configureEach { task ->
-    if (task.name.toLowerCase().contains("release") && task.name != "verifyPhantomReleaseSigning") {
+    if (task.name.toLowerCase().contains("release") &&
+        task.name != "verifyPhantomReleaseSigning" &&
+        task.name != "verifyPhantomReleaseIdentity") {
+        task.dependsOn(tasks.named("verifyPhantomReleaseIdentity"))
         task.dependsOn(tasks.named("verifyPhantomReleaseSigning"))
     }
 }
