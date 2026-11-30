@@ -29,3 +29,22 @@ If/when a production release workflow is enabled, configure these repository Act
 - `PHANTOM_ED25519_PUBLIC_KEY_SHA256`: SHA-256 of the PEM public-key file.
 
 Never use the existing upstream Termux test/debug keystore for a production release. The current PHANTOM builds still use the `com.termux` application ID and are not eligible for a side-by-side production release. Key generation does not remove that blocker.
+
+## Local release build configuration
+
+After the package/bootstrap identity migration and device acceptance are complete, set these variables in a private shell on the trusted Linux computer:
+
+```bash
+export PHANTOM_KEYSTORE_PATH="$HOME/secure/phantom-release.jks"
+export PHANTOM_KEYSTORE_PASSWORD='(enter privately; do not paste into shell history)'
+export PHANTOM_KEY_ALIAS='phantom-release'
+export PHANTOM_KEY_PASSWORD='(enter privately; do not paste into shell history)'
+```
+
+Then build the matching release variant, for example:
+
+```bash
+./gradlew :app:assembleFullRelease
+```
+
+The Gradle release task refuses to package without all four values and an existing keystore file. Debug builds use Gradle's local debug signing configuration and do not read production signing secrets. Do not configure GitHub Actions production secrets or publish release variants while the package identity gate remains blocked.
