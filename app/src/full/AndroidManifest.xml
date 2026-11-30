@@ -2,9 +2,14 @@
     <application>
         <activity
             android:name=".phantom.assistant.PhantomAssistantActivity"
-            android:exported="false"
+            android:exported="true"
             android:label="PHANTOM Assistant"
             android:parentActivityName=".app.TermuxActivity"
-            android:theme="@style/Theme.TermuxApp.DayNight.NoActionBar" />
+            android:theme="@style/Theme.TermuxApp.DayNight.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>
