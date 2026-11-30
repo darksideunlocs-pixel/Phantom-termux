@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
-SIGNER_RE = re.compile(r"Signer #(\\d+) certificate SHA-256 digest: ([0-9a-fA-F:]+)")
+SIGNER_RE = re.compile(r"Signer #(\d+) certificate SHA-256 digest: ([0-9a-fA-F:]+)")
 
 def run(args):
     return subprocess.run(args, check=True, stdout=subprocess.PIPE,
@@ -32,9 +32,20 @@ def verify(public_key, manifest, signature, apk, trusted_public_key_sha256, apks
     raw = manifest.read_bytes()
     run(["openssl", "pkeyutl", "-verify", "-pubin", "-inkey", str(public_key),
          "-sigfile", str(signature), "-rawin", "-in", str(manifest)])
-    data = json.loads(raw.decode("utf-8"))
+    def reject_duplicate_keys(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate release manifest key: " + key)
+            result[key] = value
+        return result
+
+    data = json.loads(raw.decode("utf-8"), object_pairs_hook=reject_duplicate_keys)
     if not isinstance(data, dict):
         raise ValueError("release manifest must be a JSON object")
+    required_fields = {"version", "apk_file", "apk_sha256", "signer_cert_sha256"}
+    if set(data) != required_fields:
+        raise ValueError("release manifest must contain exactly: " + ", ".join(sorted(required_fields)))
 
     version = data.get("version")
     apk_file = data.get("apk_file")
