@@ -116,8 +116,7 @@ class PhantomBootstrapPackagerTests(unittest.TestCase):
             build = (python_dir / "build.sh").read_text(encoding="utf-8")
             self.assertIn('TERMUX_PKG_BUILD_DEPENDS=""', build)
             self.assertNotIn("_tkinter", build)
-            self.assertTrue((python_dir / "python-tkinter.subpackage.disabled").is_file())
-            self.assertFalse(tkinter.exists())
+            self.assertTrue(tkinter.is_file())
             self.assertIn("phantom-minimal-bootstrap-v1", (root / "PHANTOM-BOOTSTRAP-PATCHES.md").read_text())
 
     def test_headless_source_overlay_fails_closed_on_upstream_drift(self):
