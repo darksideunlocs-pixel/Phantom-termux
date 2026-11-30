@@ -49,6 +49,7 @@ public final class PhantomVaultActivity extends AppCompatActivity {
         page.addView(status);
         editor=new EditText(this);
         editor.setHint("Private note");
+        editor.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         editor.setMinLines(8);
         editor.setGravity(android.view.Gravity.TOP);
         page.addView(editor,new LinearLayout.LayoutParams(-1,0,1f));
@@ -89,13 +90,21 @@ public final class PhantomVaultActivity extends AppCompatActivity {
                     super.onAuthenticationSucceeded(result);
                     try {
                         byte[] sealed=BiometricVault.seal(result.getCryptoObject().getCipher(),plain);
-                        FileOutputStream output = new FileOutputStream(vaultFile);
-                        output.write(sealed);
-                        output.flush();
-                        output.close();
+                        File tempFile = new File(getFilesDir(), "phantom-private-vault.tmp");
+                        try (FileOutputStream output = new FileOutputStream(tempFile)) {
+                            output.write(sealed);
+                            output.flush();
+                            output.getFD().sync();
+                        }
+                        if (!tempFile.renameTo(vaultFile)) {
+                            tempFile.delete();
+                            throw new java.io.IOException("Could not atomically replace vault file");
+                        }
+                        java.util.Arrays.fill(sealed, (byte) 0);
                         status.setText("Encrypted vault saved.");
                         editor.setText("");
                     } catch(Exception e) { showError("Could not save encrypted vault",e); }
+                    finally { java.util.Arrays.fill(plain, (byte) 0); }
                 }
                 @Override public void onAuthenticationError(int code,@NonNull CharSequence message) {
                     status.setText("Authentication cancelled or failed: "+message);
@@ -133,13 +142,13 @@ public final class PhantomVaultActivity extends AppCompatActivity {
     }
 
     private byte[] readVaultFile() throws Exception {
-        FileInputStream input = new FileInputStream(vaultFile);
-        ByteArrayOutputStream output = new ByteArrayOutputStream();
-        byte[] buffer = new byte[4096];
-        int count;
-        while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-        input.close();
-        return output.toByteArray();
+        try (FileInputStream input = new FileInputStream(vaultFile);
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[4096];
+            int count;
+            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+            return output.toByteArray();
+        }
     }
 
     private void showError(String prefix,Exception e) {
