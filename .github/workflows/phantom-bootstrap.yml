@@ -1,0 +1,82 @@
+name: Build PHANTOM-prefix bootstrap
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'phantom/**'
+    paths:
+      - '.github/workflows/phantom-bootstrap.yml'
+      - 'scripts/prepare-phantom-bootstrap-source.sh'
+      - 'scripts/package-phantom-bootstrap.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: \${{ github.workflow }}-\${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-bootstrap:
+    name: Build bootstrap (\${{ matrix.arch }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [aarch64, arm, i686, x86_64]
+    steps:
+      - name: Checkout PHANTOM app
+        uses: actions/checkout@v6
+      - name: Prepare pinned Termux package source with PHANTOM package identity
+        env:
+          TERMUX_PACKAGES_COMMIT: f9cfade6b829b54de7090ceca85719ae47e0d68e
+        run: bash scripts/prepare-phantom-bootstrap-source.sh termux-packages
+      - name: Build bootstrap from source packages
+        working-directory: termux-packages
+        env:
+          TERMUX_BUILDER_IMAGE_NAME: ghcr.io/termux/package-builder
+          CONTAINER_NAME: phantom-bootstrap-\${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          ./scripts/run-docker.sh ./scripts/build-bootstraps.sh --architectures "\${{ matrix.arch }}" -f
+          test -s "bootstrap-\${{ matrix.arch }}.zip"
+          mkdir -p "$GITHUB_WORKSPACE/bootstrap-output"
+          cp "bootstrap-\${{ matrix.arch }}.zip" "$GITHUB_WORKSPACE/bootstrap-output/\${{ matrix.arch }}.zip"
+      - name: Upload architecture bootstrap
+        uses: actions/upload-artifact@v4
+        with:
+          name: phantom-bootstrap-\${{ matrix.arch }}
+          path: bootstrap-output/\${{ matrix.arch }}.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  package-bootstrap:
+    name: Verify and package four-ABI bootstrap
+    needs: build-bootstrap
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout PHANTOM app
+        uses: actions/checkout@v6
+      - name: Download architecture archives
+        uses: actions/download-artifact@v4
+        with:
+          pattern: phantom-bootstrap-*
+          path: bootstrap-input
+          merge-multiple: true
+      - name: Validate archives and create hash manifest
+        run: |
+          python3 scripts/package-phantom-bootstrap.py \
+            --input bootstrap-input \
+            --output phantom-bootstrap \
+            --source-commit f9cfade6b829b54de7090ceca85719ae47e0d68e
+          python3 -m json.tool phantom-bootstrap/manifest.json
+          sha256sum phantom-bootstrap/*.zip
+      - name: Upload complete PHANTOM bootstrap bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: phantom-prefix-bootstrap-four-abi
+          path: phantom-bootstrap/
+          if-no-files-found: error
+          retention-days: 30
