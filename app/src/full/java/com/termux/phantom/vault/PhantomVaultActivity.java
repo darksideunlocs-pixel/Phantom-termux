@@ -49,7 +49,9 @@ public final class PhantomVaultActivity extends AppCompatActivity {
         page.addView(status);
         editor=new EditText(this);
         editor.setHint("Private note");
-        editor.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            editor.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        }
         editor.setMinLines(8);
         editor.setGravity(android.view.Gravity.TOP);
         page.addView(editor,new LinearLayout.LayoutParams(-1,0,1f));
