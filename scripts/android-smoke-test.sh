@@ -9,24 +9,28 @@ CATALOG="$PACKAGE/com.termux.phantom.catalog.PackageCatalogActivity"
 ASSISTANT="$PACKAGE/com.termux.phantom.assistant.PhantomAssistantActivity"
 VAULT="$PACKAGE/com.termux.phantom.vault.PhantomVaultActivity"
 
+run_adb() {
+  timeout --signal=TERM --kill-after=5s 15s "$ADB" "$@"
+}
+
 wait_for_bootstrap() {
   local attempt
   for attempt in $(seq 1 60); do
-    if "$ADB" shell run-as "$PACKAGE" sh -c 'test -x files/usr/bin/bash' >/dev/null 2>&1; then
+    if run_adb shell run-as "$PACKAGE" sh -c 'test -x files/usr/bin/bash' >/dev/null 2>&1; then
       echo "Bootstrap initialized."
       return 0
     fi
     sleep 2
   done
   echo "Bootstrap did not initialize in time." >&2
-  timeout 20s "$ADB" logcat -d -t 300 | tail -n 120 >&2 || true
+  timeout --signal=TERM --kill-after=5s 10s "$ADB" logcat -d -t 300 2>&1 | tail -n 120 >&2 || true
   return 1
 }
 
 start_activity() {
   local component="$1"
   local output
-  output="$("$ADB" shell am start -W -n "$component" 2>&1)" || {
+  output="$(run_adb shell am start -W -n "$component" 2>&1)" || {
     echo "$output" >&2
     return 1
   }
@@ -36,7 +40,7 @@ start_activity() {
 
 assert_component_absent() {
   local component="$1"
-  if "$ADB" shell dumpsys package "$PACKAGE" | grep -Fq "$component"; then
+  if run_adb shell dumpsys package "$PACKAGE" | grep -Fq "$component"; then
     echo "Unexpected component in CORE: $component" >&2
     return 1
   fi
@@ -45,28 +49,28 @@ assert_component_absent() {
 test_core() {
   local apk="$1"
   echo "=== CORE install and smoke test ==="
-  "$ADB" uninstall "$PACKAGE" >/dev/null 2>&1 || true
-  "$ADB" install "$apk"
+  run_adb uninstall "$PACKAGE" >/dev/null 2>&1 || true
+  run_adb install "$apk"
   start_activity "$MAIN"
   wait_for_bootstrap
   start_activity "$CATALOG"
   assert_component_absent "PhantomAssistantActivity"
   assert_component_absent "PhantomVaultActivity"
-  "$ADB" shell am force-stop "$PACKAGE"
+  run_adb shell am force-stop "$PACKAGE"
   echo "CORE smoke test passed."
 }
 
 test_full() {
   local apk="$1"
   echo "=== FULL install and smoke test ==="
-  "$ADB" uninstall "$PACKAGE" >/dev/null 2>&1 || true
-  "$ADB" install "$apk"
+  run_adb uninstall "$PACKAGE" >/dev/null 2>&1 || true
+  run_adb install "$apk"
   start_activity "$MAIN"
   wait_for_bootstrap
   start_activity "$CATALOG"
   start_activity "$ASSISTANT"
   start_activity "$VAULT"
-  "$ADB" shell am force-stop "$PACKAGE"
+  run_adb shell am force-stop "$PACKAGE"
   echo "FULL smoke test passed."
 }
 
