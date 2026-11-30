@@ -19,7 +19,7 @@ wait_for_bootstrap() {
     sleep 2
   done
   echo "Bootstrap did not initialize in time." >&2
-  "$ADB" logcat -d -t 300 | tail -n 120 >&2 || true
+  timeout 20s "$ADB" logcat -d -t 300 | tail -n 120 >&2 || true
   return 1
 }
 
@@ -75,7 +75,7 @@ if [[ $# -ne 2 ]]; then
   exit 2
 fi
 
-"$ADB" wait-for-device
+timeout 120s "$ADB" wait-for-device
 test_core "$1"
 test_full "$2"
 echo "Both editions passed emulator install/launch smoke tests. Physical-device tests remain required."
