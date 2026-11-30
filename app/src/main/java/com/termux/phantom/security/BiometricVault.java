@@ -102,7 +102,9 @@ public final class BiometricVault {
         } else {
             // -1 means authentication is required for every cryptographic operation.
             spec.setUserAuthenticationValidityDurationSeconds(-1);
-            spec.setInvalidatedByBiometricEnrollment(true);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                spec.setInvalidatedByBiometricEnrollment(true);
+            }
         }
         generator.init(spec.build());
         return generator.generateKey();
