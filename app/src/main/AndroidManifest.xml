@@ -89,6 +89,12 @@
         </activity-alias>
 
         <activity
+            android:name=".phantom.catalog.PackageCatalogActivity"
+            android:exported="true"
+            android:label="PHANTOM Package Catalog"
+            android:parentActivityName=".app.TermuxActivity" />
+
+        <activity
             android:name=".app.activities.HelpActivity"
             android:exported="false"
             android:label="@string/application_name"
