@@ -17,8 +17,13 @@ local.properties
 # Gradle generated files
 .gradle/
 
-# Signing files
+# Signing files and local release credentials
 .signing/
+/release-keys/
+*.jks
+*.keystore
+*.p12
+
 
 # Intellij
 .idea/
