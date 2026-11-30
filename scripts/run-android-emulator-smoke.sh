@@ -2,7 +2,7 @@
 # Entrypoint passed as one command to android-emulator-runner's script runner.
 set -euo pipefail
 
-WORKSPACE="\${GITHUB_WORKSPACE:-$(cd "$(dirname "\${BASH_SOURCE[0]}")/.." && pwd)}"
+WORKSPACE="${GITHUB_WORKSPACE:-$(pwd)}"
 cd "$WORKSPACE"
 APK_ROOT="$WORKSPACE/app/build/outputs/apk"
 
@@ -22,7 +22,6 @@ find_apk() {
   if [[ -d "$apk_dir" ]]; then
     found="$(find "$apk_dir" -type f -name '*universal-debug.apk' -print -quit)"
     if [[ -z "$found" ]]; then
-      # The emulator is x86_64, so the architecture-specific split is a valid fallback.
       found="$(find "$apk_dir" -type f -name '*x86_64-debug.apk' -print -quit)"
     fi
   fi
@@ -33,8 +32,8 @@ CORE_APK="$(find_apk core)"
 FULL_APK="$(find_apk full)"
 if [[ -z "$CORE_APK" || -z "$FULL_APK" ]]; then
   echo "Could not locate both CORE and FULL APKs under $APK_ROOT." >&2
-  echo "CORE candidate: \${CORE_APK:-<missing>}" >&2
-  echo "FULL candidate: \${FULL_APK:-<missing>}" >&2
+  echo "CORE candidate: ${CORE_APK:-<missing>}" >&2
+  echo "FULL candidate: ${FULL_APK:-<missing>}" >&2
   exit 1
 fi
 
