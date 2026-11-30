@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - master
-      - 'github-releases/**'
       - 'phantom/**'
   pull_request:
     branches:
