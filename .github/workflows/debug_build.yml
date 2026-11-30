@@ -28,6 +28,11 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
+      - name: Validate PHANTOM catalog and package identity
+        run: |
+          python3 scripts/validate_catalog.py
+          bash scripts/verify-package-identity.sh
+
       - name: Setup Java 17
         uses: actions/setup-java@v5
         with:
