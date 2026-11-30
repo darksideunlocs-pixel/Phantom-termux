@@ -19,15 +19,26 @@ run_adb_long() {
 
 wait_for_bootstrap() {
   local attempt
-  for attempt in $(seq 1 60); do
-    if run_adb shell run-as "$PACKAGE" sh -c 'test -x files/usr/bin/bash' >/dev/null 2>&1; then
-      echo "Bootstrap initialized."
+  local prefix="/data/data/$PACKAGE/files/usr"
+  echo "Waiting for Termux bootstrap at $prefix (up to 10 minutes on software emulation)..."
+  for attempt in $(seq 1 300); do
+    # Use an absolute path: run-as does not promise a particular working directory.
+    if run_adb shell run-as "$PACKAGE" sh -c "test -x '$prefix/bin/bash' && test -x '$prefix/bin/apt'" >/dev/null 2>&1; then
+      echo "Bootstrap initialized after approximately $((attempt * 2)) seconds."
       return 0
+    fi
+    if (( attempt % 15 == 0 )); then
+      echo "Bootstrap still initializing ($((attempt * 2)) seconds elapsed)."
+      run_adb shell run-as "$PACKAGE" sh -c "ls -ld '$prefix' '$prefix/bin' 2>&1" || true
+      timeout --signal=TERM --kill-after=5s 5s "$ADB" logcat -d -s TermuxInstaller:* AndroidRuntime:E 2>&1 | tail -n 30 || true
     fi
     sleep 2
   done
-  echo "Bootstrap did not initialize in time." >&2
-  timeout --signal=TERM --kill-after=5s 10s "$ADB" logcat -d -t 300 2>&1 | tail -n 120 >&2 || true
+  echo "Bootstrap did not initialize within 10 minutes." >&2
+  echo "Application data directory:" >&2
+  run_adb shell run-as "$PACKAGE" sh -c "pwd; ls -la; ls -la '$prefix' '$prefix/bin' 2>&1" >&2 || true
+  echo "Bootstrap-specific Android logs:" >&2
+  timeout --signal=TERM --kill-after=5s 10s "$ADB" logcat -d -s TermuxInstaller:* AndroidRuntime:E 2>&1 | tail -n 160 >&2 || true
   return 1
 }
 
