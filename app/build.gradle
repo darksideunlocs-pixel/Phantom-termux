@@ -41,6 +41,24 @@ android {
         implementation project(":termux-shared")
     }
 
+    flavorDimensions "edition"
+
+    productFlavors {
+        core {
+            dimension "edition"
+            // Termux's bootstrap binaries and shared library currently require com.termux.
+            // Both flavors therefore remain mutually exclusive installs until a PHANTOM-prefix
+            // bootstrap is rebuilt and validated.
+            applicationId "com.termux"
+            versionNameSuffix "-phantom-core"
+        }
+        full {
+            dimension "edition"
+            applicationId "com.termux"
+            versionNameSuffix "-phantom-full"
+        }
+    }
+
     defaultConfig {
         minSdkVersion project.properties.minSdkVersion.toInteger()
         targetSdkVersion project.properties.targetSdkVersion.toInteger()
@@ -53,7 +71,7 @@ android {
         buildConfigField "String", "TERMUX_PACKAGE_VARIANT", "\"" + project.ext.packageVariant + "\"" // Used by TermuxApplication class
 
         manifestPlaceholders.TERMUX_PACKAGE_NAME = "com.termux"
-        manifestPlaceholders.TERMUX_APP_NAME = "Termux"
+        manifestPlaceholders.TERMUX_APP_NAME = "PHANTOM TERMUX"
         manifestPlaceholders.TERMUX_API_APP_NAME = "Termux:API"
         manifestPlaceholders.TERMUX_BOOT_APP_NAME = "Termux:Boot"
         manifestPlaceholders.TERMUX_FLOAT_APP_NAME = "Termux:Float"
@@ -133,10 +151,10 @@ android {
         variant.outputs.all { output ->
             if (variant.buildType.name == "debug") {
                 def abi = output.getFilter(com.android.build.OutputFile.ABI)
-                outputFileName = new File("termux-app_" + (apkVersionTag ? apkVersionTag : project.ext.packageVariant + "-" + "debug") + "_" + (abi ? abi : "universal") + ".apk")
+                outputFileName = new File("phantom-termux-" + variant.flavorName + "_" + (abi ? abi : "universal") + "-debug.apk")
             } else if (variant.buildType.name == "release") {
                 def abi = output.getFilter(com.android.build.OutputFile.ABI)
-                outputFileName = new File("termux-app_" + (apkVersionTag ? apkVersionTag : project.ext.packageVariant + "-" + "release") + "_" + (abi ? abi : "universal") + ".apk")
+                outputFileName = new File("phantom-termux-" + variant.flavorName + "_" + (abi ? abi : "universal") + "-release.apk")
             }
         }
     }
