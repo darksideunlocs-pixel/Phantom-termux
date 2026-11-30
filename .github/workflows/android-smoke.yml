@@ -49,8 +49,12 @@ jobs:
         if: failure()
         run: |
           mkdir -p emulator-diagnostics
-          adb logcat -d > emulator-diagnostics/logcat.txt || true
-          adb shell dumpsys package com.termux > emulator-diagnostics/package.txt || true
+          if command -v adb >/dev/null 2>&1; then
+            adb logcat -d > emulator-diagnostics/logcat.txt || true
+            adb shell dumpsys package com.termux > emulator-diagnostics/package.txt || true
+          else
+            echo "adb unavailable; emulator setup did not complete" > emulator-diagnostics/diagnostic-status.txt
+          fi
       - name: Preserve emulator diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
