@@ -28,6 +28,7 @@ if count != 1:
 path.write_text(text.replace(old, new), encoding="utf-8")
 PY
 grep -Fq 'TERMUX_APP__PACKAGE_NAME="com.phantom.termux"' "$DESTINATION/scripts/properties.sh"
+python3 "$OLDPWD/scripts/patch-phantom-bootstrap-source.py" "$DESTINATION"
 git -C "$DESTINATION" diff --check
 printf 'Prepared Termux package source at %s\n' "$COMMIT"
 printf 'PHANTOM package id: com.phantom.termux\n'
