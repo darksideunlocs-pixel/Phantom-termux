@@ -18,6 +18,8 @@ jobs:
         edition: [core, full]
     steps:
       - uses: actions/checkout@v4
+      - name: Verify package identity migration gate
+        run: bash scripts/verify-package-identity.sh
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
