@@ -28,8 +28,6 @@ jobs:
           python3 scripts/validate_catalog.py
       - name: Verify package identity migration gate
         run: bash scripts/verify-package-identity.sh
-      - name: Verify release gates remain closed
-        run: bash scripts/test-release-signing-gate.sh
       - name: Verify release verifier tests
         run: python3 -m unittest discover -s tests -p "test_*.py"
       - uses: actions/setup-java@v4
@@ -43,6 +41,8 @@ jobs:
           test -x "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses || true
           "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.14206865"
+      - name: Verify release gates remain closed
+        run: bash scripts/test-release-signing-gate.sh
       - name: Build universal APK for selected edition
         shell: bash
         env:
