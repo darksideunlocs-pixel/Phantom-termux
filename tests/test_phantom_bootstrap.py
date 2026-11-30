@@ -10,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGER = ROOT / "scripts" / "package-phantom-bootstrap.py"
+PATCHER = ROOT / "scripts" / "patch-phantom-bootstrap-source.py"
 SOURCE_COMMIT = "f9cfade6b829b54de7090ceca85719ae47e0d68e"
 ARCHES = ("aarch64", "arm", "i686", "x86_64")
 
@@ -92,6 +93,48 @@ class PhantomBootstrapPackagerTests(unittest.TestCase):
 
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("unsafe archive path", result.stderr)
+
+    def test_headless_source_overlay_disables_only_optional_tk(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            python_dir = root / "packages/python"
+            python_dir.mkdir(parents=True)
+            (python_dir / "build.sh").write_text(
+                'TERMUX_PKG_BUILD_DEPENDS="tk"\n'
+                'for module in _bz2 _curses _lzma _multiprocessing _sqlite3 _ssl _tkinter zlib _zstd; do\n',
+                encoding="utf-8",
+            )
+            tkinter = python_dir / "python-tkinter.subpackage.sh"
+            tkinter.write_text("optional tkinter subpackage\n", encoding="utf-8")
+
+            result = subprocess.run(
+                [sys.executable, str(PATCHER), str(root)],
+                capture_output=True, text=True, check=False,
+            )
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            build = (python_dir / "build.sh").read_text(encoding="utf-8")
+            self.assertIn('TERMUX_PKG_BUILD_DEPENDS=""', build)
+            self.assertNotIn("_tkinter", build)
+            self.assertTrue((python_dir / "python-tkinter.subpackage.disabled").is_file())
+            self.assertFalse(tkinter.exists())
+            self.assertIn("phantom-minimal-bootstrap-v1", (root / "PHANTOM-BOOTSTRAP-PATCHES.md").read_text())
+
+    def test_headless_source_overlay_fails_closed_on_upstream_drift(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            python_dir = root / "packages/python"
+            python_dir.mkdir(parents=True)
+            (python_dir / "build.sh").write_text("changed upstream\n", encoding="utf-8")
+            (python_dir / "python-tkinter.subpackage.sh").write_text("optional\n", encoding="utf-8")
+
+            result = subprocess.run(
+                [sys.executable, str(PATCHER), str(root)],
+                capture_output=True, text=True, check=False,
+            )
+
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Expected exactly one patch target", result.stderr)
 
     def test_bootstrap_build_shell_scripts_parse(self):
         for path in (
