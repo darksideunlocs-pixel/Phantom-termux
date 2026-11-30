@@ -18,7 +18,7 @@ concurrency:
 jobs:
   emulator-smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout source
         uses: actions/checkout@v6
@@ -27,6 +27,21 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Enable KVM for the Android emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -e /dev/kvm ]]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+          fi
+          if [[ -r /dev/kvm && -w /dev/kvm ]]; then
+            echo "KVM is available to the runner; emulator will use hardware acceleration."
+          else
+            echo "::warning::KVM is unavailable; emulator will use the supported software fallback."
+            echo "ANDROID_I_WANT_MY_TCG=yes" >> "$GITHUB_ENV"
+          fi
       - name: Build CORE and FULL debug APKs
         env:
           TERMUX_PACKAGE_VARIANT: apt-android-7
@@ -43,6 +58,9 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_2
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          disable-linux-hw-accel: auto
           disable-animations: true
           script: |
             CORE_APK="$(find app/build/outputs/apk/core/debug -maxdepth 1 -name '*universal-debug.apk' -print -quit)"
@@ -50,20 +68,25 @@ jobs:
             test -n "$CORE_APK"
             test -n "$FULL_APK"
             bash scripts/android-smoke-test.sh "$CORE_APK" "$FULL_APK"
-      - name: Upload emulator logs on failure
+      - name: Capture bounded emulator diagnostics
         if: failure()
+        shell: bash
         run: |
+          set +e
           mkdir -p emulator-diagnostics
-          if command -v adb >/dev/null 2>&1; then
-            adb logcat -d > emulator-diagnostics/logcat.txt || true
-            adb shell dumpsys package com.termux > emulator-diagnostics/package.txt || true
-          else
+          if ! command -v adb >/dev/null 2>&1; then
             echo "adb unavailable; emulator setup did not complete" > emulator-diagnostics/diagnostic-status.txt
+          else
+            timeout 5s adb devices -l > emulator-diagnostics/devices.txt 2>&1
+            timeout 10s adb -s emulator-5554 logcat -d -t 500 > emulator-diagnostics/logcat.txt 2>&1
+            timeout 10s adb -s emulator-5554 shell getprop > emulator-diagnostics/getprop.txt 2>&1
+            timeout 10s adb -s emulator-5554 shell dumpsys package com.termux > emulator-diagnostics/package.txt 2>&1
+            printf 'diagnostic commands are individually bounded; exit statuses: devices=%s logcat=%s getprop=%s package=%s\n' "$?" "$?" "$?" "$?" > emulator-diagnostics/diagnostic-status.txt
           fi
       - name: Preserve emulator diagnostics
-        if: failure()
+        if: failure() || cancelled()
         uses: actions/upload-artifact@v4
         with:
           name: phantom-emulator-diagnostics
           path: emulator-diagnostics/
-          if-no-files-found: ignore
+          if-no-files-found: warn
