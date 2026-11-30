@@ -2,12 +2,6 @@ name: PHANTOM CORE and FULL debug APKs
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - "phantom/**"
-  pull_request:
-    branches:
-      - master
 
 permissions:
   contents: read
@@ -15,6 +9,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        edition: [core, full]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -28,11 +25,11 @@ jobs:
           test -x "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses || true
           "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.14206865"
-      - name: Build CORE and FULL APK variants
-        run: ./gradlew --no-daemon :app:assembleCoreDebug :app:assembleFullDebug
-      - name: Upload installable debug APKs
+      - name: Build selected edition
+        run: ./gradlew --no-daemon ":app:assemble$(echo ${{ matrix.edition }} | sed 's/^./\\U&/')Debug"
+      - name: Upload APKs
         uses: actions/upload-artifact@v4
         with:
-          name: phantom-termux-core-full-debug-apks
-          path: app/build/outputs/apk/**/*.apk
+          name: phantom-termux-${{ matrix.edition }}-debug-apks
+          path: app/build/outputs/apk/${{ matrix.edition }}/debug/*.apk
           if-no-files-found: error
