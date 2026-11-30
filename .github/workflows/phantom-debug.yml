@@ -1,10 +1,13 @@
-name: PHANTOM Android debug builds
+name: PHANTOM CORE and FULL debug APKs
 
 on:
   workflow_dispatch:
   push:
     branches:
       - "phantom/**"
+  pull_request:
+    branches:
+      - master
 
 permissions:
   contents: read
@@ -17,15 +20,15 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "17"
       - uses: android-actions/setup-android@v3
       - name: Install Android SDK components
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.14206865"
-      - name: Build Termux debug APK
-        run: ./gradlew --no-daemon :app:assembleDebug
-      - name: Upload debug APKs
+      - name: Build CORE and FULL APK variants
+        run: ./gradlew --no-daemon :app:assembleCoreDebug :app:assembleFullDebug
+      - name: Upload installable debug APKs
         uses: actions/upload-artifact@v4
         with:
-          name: phantom-termux-debug-apks
+          name: phantom-termux-core-full-debug-apks
           path: app/build/outputs/apk/**/*.apk
           if-no-files-found: error
