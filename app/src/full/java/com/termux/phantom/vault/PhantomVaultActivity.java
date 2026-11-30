@@ -107,6 +107,7 @@ public final class PhantomVaultActivity extends AppCompatActivity {
                     finally { java.util.Arrays.fill(plain, (byte) 0); }
                 }
                 @Override public void onAuthenticationError(int code,@NonNull CharSequence message) {
+                    java.util.Arrays.fill(plain, (byte) 0);
                     status.setText("Authentication cancelled or failed: "+message);
                 }
             });
