@@ -1,0 +1,129 @@
+package com.termux.phantom.vault;
+
+import android.os.Bundle;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.annotation.NonNull;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.biometric.BiometricPrompt;
+import androidx.core.content.ContextCompat;
+
+import com.termux.phantom.security.BiometricVault;
+
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.concurrent.Executor;
+
+/**
+ * FULL-only encrypted private note vault.
+ * Each save/unlock requires a strong biometric prompt; plaintext is held only in this Activity.
+ */
+public final class PhantomVaultActivity extends AppCompatActivity {
+    private EditText editor;
+    private TextView status;
+    private File vaultFile;
+    private Executor executor;
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        vaultFile=new File(getFilesDir(),"phantom-private-vault.bin");
+        executor=ContextCompat.getMainExecutor(this);
+        LinearLayout page=new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(18),dp(20),dp(18),dp(18));
+        TextView title=new TextView(this);
+        title.setText("PHANTOM encrypted vault");
+        title.setTextSize(22);
+        page.addView(title);
+        status=new TextView(this);
+        status.setText("Private data is encrypted with Android Keystore AES-256-GCM.");
+        page.addView(status);
+        editor=new EditText(this);
+        editor.setHint("Private note");
+        editor.setMinLines(8);
+        editor.setGravity(android.view.Gravity.TOP);
+        page.addView(editor,new LinearLayout.LayoutParams(-1,0,1f));
+        Button save=new Button(this);
+        save.setText("Authenticate and encrypt/save");
+        save.setOnClickListener(v->encryptAndSave());
+        page.addView(save);
+        Button unlock=new Button(this);
+        unlock.setText("Authenticate and unlock");
+        unlock.setOnClickListener(v->decryptAndOpen());
+        page.addView(unlock);
+        Button clear=new Button(this);
+        clear.setText("Clear screen and lock");
+        clear.setOnClickListener(v->{editor.setText("");status.setText("Screen cleared. Vault file remains encrypted.");});
+        page.addView(clear);
+        setContentView(page);
+    }
+
+    private BiometricPrompt prompt(BiometricPrompt.AuthenticationCallback callback) {
+        return new BiometricPrompt(this,executor,callback);
+    }
+
+    private BiometricPrompt.PromptInfo promptInfo(String operation) {
+        return new BiometricPrompt.PromptInfo.Builder()
+            .setTitle("PHANTOM vault")
+            .setSubtitle(operation)
+            .setDescription("Authenticate to use the encrypted private vault.")
+            .setAllowedAuthenticators(BiometricPrompt.AUTHENTICATORS_BIOMETRIC_STRONG)
+            .setNegativeButtonText("Cancel")
+            .build();
+    }
+
+    private void encryptAndSave() {
+        try {
+            final byte[] plain=editor.getText().toString().getBytes(StandardCharsets.UTF_8);
+            final BiometricPrompt biometric=prompt(new BiometricPrompt.AuthenticationCallback() {
+                @Override public void onAuthenticationSucceeded(@NonNull BiometricPrompt.AuthenticationResult result) {
+                    super.onAuthenticationSucceeded(result);
+                    try {
+                        byte[] sealed=BiometricVault.seal(result.getCryptoObject().getCipher(),plain);
+                        Files.write(vaultFile.toPath(),sealed);
+                        status.setText("Encrypted vault saved.");
+                        editor.setText("");
+                    } catch(Exception e) { showError("Could not save encrypted vault",e); }
+                }
+                @Override public void onAuthenticationError(int code,@NonNull CharSequence message) {
+                    status.setText("Authentication cancelled or failed: "+message);
+                }
+            });
+            biometric.authenticate(promptInfo("Authenticate to encrypt and save"),new BiometricPrompt.CryptoObject(BiometricVault.newEncryptCipher()));
+        } catch(Exception e) { showError("Could not prepare encryption",e); }
+    }
+
+    private void decryptAndOpen() {
+        if(!vaultFile.isFile()) { status.setText("No saved vault exists yet."); return; }
+        try {
+            final byte[] sealed=Files.readAllBytes(vaultFile.toPath());
+            final BiometricPrompt biometric=prompt(new BiometricPrompt.AuthenticationCallback() {
+                @Override public void onAuthenticationSucceeded(@NonNull BiometricPrompt.AuthenticationResult result) {
+                    super.onAuthenticationSucceeded(result);
+                    try {
+                        byte[] plain=BiometricVault.open(result.getCryptoObject().getCipher(),sealed);
+                        editor.setText(new String(plain,StandardCharsets.UTF_8));
+                        java.util.Arrays.fill(plain,(byte)0);
+                        status.setText("Vault unlocked. Clear the screen when finished.");
+                    } catch(Exception e) { showError("Authentication or vault integrity check failed",e); }
+                }
+                @Override public void onAuthenticationError(int code,@NonNull CharSequence message) {
+                    status.setText("Vault remains locked: "+message);
+                }
+            });
+            biometric.authenticate(promptInfo("Authenticate to unlock"),new BiometricPrompt.CryptoObject(BiometricVault.newDecryptCipher(sealed)));
+        } catch(Exception e) { showError("Could not prepare vault unlock",e); }
+    }
+
+    private void showError(String prefix,Exception e) {
+        status.setText(prefix+": "+e.getClass().getSimpleName());
+        Toast.makeText(this,prefix,Toast.LENGTH_LONG).show();
+    }
+
+    private int dp(int value) { return (int)(value*getResources().getDisplayMetrics().density+0.5f); }
+}
