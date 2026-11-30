@@ -235,10 +235,19 @@ tasks.register("verifyPhantomReleaseSigning") {
         }
     }
 }
+// Attach release gates only to APK/AAB packaging entry points. Unit-test variants
+// also contain "Release" in their task names and must remain runnable without keys.
+def phantomReleasePackagingTasks = [
+    "assembleCoreRelease",
+    "assembleFullRelease",
+    "bundleCoreRelease",
+    "bundleFullRelease",
+    "packageCoreRelease",
+    "packageFullRelease"
+] as Set
+
 tasks.configureEach { task ->
-    if (task.name.toLowerCase().contains("release") &&
-        task.name != "verifyPhantomReleaseSigning" &&
-        task.name != "verifyPhantomReleaseIdentity") {
+    if (phantomReleasePackagingTasks.contains(task.name)) {
         task.dependsOn(tasks.named("verifyPhantomReleaseIdentity"))
         task.dependsOn(tasks.named("verifyPhantomReleaseSigning"))
     }
