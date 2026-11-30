@@ -16,7 +16,9 @@ import com.termux.phantom.security.BiometricVault;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.ByteArrayOutputStream;
 import java.util.concurrent.Executor;
 
 /**
@@ -72,7 +74,7 @@ public final class PhantomVaultActivity extends AppCompatActivity {
             .setTitle("PHANTOM vault")
             .setSubtitle(operation)
             .setDescription("Authenticate to use the encrypted private vault.")
-            .setAllowedAuthenticators(BiometricPrompt.AUTHENTICATORS_BIOMETRIC_STRONG)
+            .setAllowedAuthenticators(androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG)
             .setNegativeButtonText("Cancel")
             .build();
     }
@@ -85,7 +87,10 @@ public final class PhantomVaultActivity extends AppCompatActivity {
                     super.onAuthenticationSucceeded(result);
                     try {
                         byte[] sealed=BiometricVault.seal(result.getCryptoObject().getCipher(),plain);
-                        Files.write(vaultFile.toPath(),sealed);
+                        FileOutputStream output = new FileOutputStream(vaultFile);
+                        output.write(sealed);
+                        output.flush();
+                        output.close();
                         status.setText("Encrypted vault saved.");
                         editor.setText("");
                     } catch(Exception e) { showError("Could not save encrypted vault",e); }
@@ -101,7 +106,7 @@ public final class PhantomVaultActivity extends AppCompatActivity {
     private void decryptAndOpen() {
         if(!vaultFile.isFile()) { status.setText("No saved vault exists yet."); return; }
         try {
-            final byte[] sealed=Files.readAllBytes(vaultFile.toPath());
+            final byte[] sealed=readVaultFile();
             final BiometricPrompt biometric=prompt(new BiometricPrompt.AuthenticationCallback() {
                 @Override public void onAuthenticationSucceeded(@NonNull BiometricPrompt.AuthenticationResult result) {
                     super.onAuthenticationSucceeded(result);
@@ -118,6 +123,16 @@ public final class PhantomVaultActivity extends AppCompatActivity {
             });
             biometric.authenticate(promptInfo("Authenticate to unlock"),new BiometricPrompt.CryptoObject(BiometricVault.newDecryptCipher(sealed)));
         } catch(Exception e) { showError("Could not prepare vault unlock",e); }
+    }
+
+    private byte[] readVaultFile() throws Exception {
+        FileInputStream input = new FileInputStream(vaultFile);
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        byte[] buffer = new byte[4096];
+        int count;
+        while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+        input.close();
+        return output.toByteArray();
     }
 
     private void showError(String prefix,Exception e) {
