@@ -1,0 +1,108 @@
+{
+  "schema_version": 1,
+  "catalog_version": "0.2.0",
+  "sources": [
+    {
+      "id": "termux-official",
+      "name": "Official Termux repositories",
+      "url": "https://github.com/termux/termux-packages",
+      "trust": "official",
+      "enabled_by_default": true
+    },
+    {
+      "id": "kali",
+      "name": "Kali Linux",
+      "url": "https://www.kali.org/tools/",
+      "trust": "upstream-reference",
+      "enabled_by_default": false
+    },
+    {
+      "id": "parrot",
+      "name": "Parrot Security",
+      "url": "https://parrotsec.org/",
+      "trust": "upstream-reference",
+      "enabled_by_default": false
+    },
+    {
+      "id": "blackarch",
+      "name": "BlackArch",
+      "url": "https://blackarch.org/",
+      "trust": "upstream-reference",
+      "enabled_by_default": false
+    },
+    {
+      "id": "fedora-security",
+      "name": "Fedora Security Lab",
+      "url": "https://labs.fedoraproject.org/security/",
+      "trust": "upstream-reference",
+      "enabled_by_default": false
+    }
+  ],
+  "packages": [
+    {
+      "id": "git",
+      "name": "Git",
+      "source": "termux-official",
+      "package": "git",
+      "compatibility": "android-native",
+      "purpose": "Version control and source review",
+      "risk": "low",
+      "installable": true
+    },
+    {
+      "id": "openssh",
+      "name": "OpenSSH",
+      "source": "termux-official",
+      "package": "openssh",
+      "compatibility": "android-native",
+      "purpose": "Authenticated remote administration of systems you own",
+      "risk": "medium",
+      "installable": true
+    },
+    {
+      "id": "python",
+      "name": "Python",
+      "source": "termux-official",
+      "package": "python",
+      "compatibility": "android-native",
+      "purpose": "Local scripting, automation and defensive tooling",
+      "risk": "low",
+      "installable": true
+    },
+    {
+      "id": "nmap",
+      "name": "Nmap",
+      "source": "termux-official",
+      "package": "nmap",
+      "compatibility": "android-native",
+      "purpose": "Inventory and audit networks with explicit authorization",
+      "risk": "high",
+      "installable": true,
+      "requires_authorization": true
+    },
+    {
+      "id": "wireshark-cli",
+      "name": "TShark",
+      "source": "termux-official",
+      "package": "tshark",
+      "compatibility": "android-native",
+      "purpose": "Analyze packet captures supplied by the device owner",
+      "risk": "medium",
+      "installable": true
+    },
+    {
+      "id": "kali-proot",
+      "name": "Kali Linux tools via PRoot",
+      "source": "kali",
+      "package": "proot-distro",
+      "compatibility": "proot-linux",
+      "purpose": "Run supported userland tools in an isolated Linux distribution",
+      "risk": "medium",
+      "installable": true
+    }
+  ],
+  "policy": {
+    "community_repositories_opt_in": true,
+    "never_execute_catalog_commands_automatically": true
+  }
+}
