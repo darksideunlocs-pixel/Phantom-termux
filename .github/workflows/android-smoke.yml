@@ -62,22 +62,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-linux-hw-accel: auto
           disable-animations: true
-          script: |
-            set -euo pipefail
-            cd "$GITHUB_WORKSPACE"
-            APK_ROOT="$GITHUB_WORKSPACE/app/build/outputs/apk"
-            echo "Smoke-test workspace: $PWD"
-            echo "APK output tree:"
-            find "$APK_ROOT" -maxdepth 4 -type f -name '*.apk' -printf '%p (%s bytes)\\n' || true
-            CORE_APK="$(find "$APK_ROOT/core/debug" -type f -name '*universal-debug.apk' -print -quit 2>/dev/null || true)"
-            FULL_APK="$(find "$APK_ROOT/full/debug" -type f -name '*universal-debug.apk' -print -quit 2>/dev/null || true)"
-            if [[ -z "$CORE_APK" || -z "$FULL_APK" ]]; then
-              echo "Could not locate both universal debug APKs under $APK_ROOT." >&2
-              echo "CORE candidate: ${CORE_APK:-<missing>}" >&2
-              echo "FULL candidate: ${FULL_APK:-<missing>}" >&2
-              exit 1
-            fi
-            bash "$GITHUB_WORKSPACE/scripts/android-smoke-test.sh" "$CORE_APK" "$FULL_APK"
+          script: bash scripts/run-android-emulator-smoke.sh
       - name: Capture bounded emulator diagnostics
         if: failure()
         shell: bash
@@ -87,11 +72,15 @@ jobs:
           if ! command -v adb >/dev/null 2>&1; then
             echo "adb unavailable; emulator setup did not complete" > emulator-diagnostics/diagnostic-status.txt
           else
-            timeout 5s adb devices -l > emulator-diagnostics/devices.txt 2>&1
-            timeout 10s adb -s emulator-5554 logcat -d -t 500 > emulator-diagnostics/logcat.txt 2>&1
-            timeout 10s adb -s emulator-5554 shell getprop > emulator-diagnostics/getprop.txt 2>&1
-            timeout 10s adb -s emulator-5554 shell dumpsys package com.termux > emulator-diagnostics/package.txt 2>&1
-            printf 'diagnostic commands are individually bounded; exit statuses: devices=%s logcat=%s getprop=%s package=%s\n' "$?" "$?" "$?" "$?" > emulator-diagnostics/diagnostic-status.txt
+            devices_status=0
+            logcat_status=0
+            getprop_status=0
+            package_status=0
+            timeout --signal=TERM --kill-after=2s 5s adb devices -l > emulator-diagnostics/devices.txt 2>&1 || devices_status=$?
+            timeout --signal=TERM --kill-after=2s 10s adb -s emulator-5554 logcat -d -t 500 > emulator-diagnostics/logcat.txt 2>&1 || logcat_status=$?
+            timeout --signal=TERM --kill-after=2s 10s adb -s emulator-5554 shell getprop > emulator-diagnostics/getprop.txt 2>&1 || getprop_status=$?
+            timeout --signal=TERM --kill-after=2s 10s adb -s emulator-5554 shell dumpsys package com.termux > emulator-diagnostics/package.txt 2>&1 || package_status=$?
+            printf 'exit statuses: devices=%s logcat=%s getprop=%s package=%s\\n' "$devices_status" "$logcat_status" "$getprop_status" "$package_status" > emulator-diagnostics/diagnostic-status.txt
           fi
       - name: Preserve emulator diagnostics
         if: failure() || cancelled()
