@@ -100,7 +100,7 @@ public final class PackageCatalogActivity extends Activity {
             TextView card=new TextView(this);
             String risk=item.optString("risk").toUpperCase(Locale.ROOT);
             card.setText(item.optString("name")+"  ["+risk+"]\n"+
-                item.optString("purpose")+"\nPackage: "+item.optString("package")+
+                item.optString("purpose")+"\n"+(item.has("distribution")?"Target distribution: "+item.optString("distribution")+"\n":"")+"Package: "+item.optString("package")+
                 "\nCompatibility: "+item.optString("compatibility")+
                 "\nSource: "+(source==null?sourceId:source.optString("name"))+
                 "\n"+(source==null?"":source.optString("url"))+
