@@ -13,6 +13,10 @@ run_adb() {
   timeout --signal=TERM --kill-after=5s 15s "$ADB" "$@"
 }
 
+run_adb_long() {
+  timeout --signal=TERM --kill-after=5s 120s "$ADB" "$@"
+}
+
 wait_for_bootstrap() {
   local attempt
   for attempt in $(seq 1 60); do
@@ -30,7 +34,7 @@ wait_for_bootstrap() {
 start_activity() {
   local component="$1"
   local output
-  output="$(run_adb shell am start -W -n "$component" 2>&1)" || {
+  output="$(run_adb_long shell am start -W -n "$component" 2>&1)" || {
     echo "$output" >&2
     return 1
   }
@@ -40,7 +44,13 @@ start_activity() {
 
 assert_component_absent() {
   local component="$1"
-  if run_adb shell dumpsys package "$PACKAGE" | grep -Fq "$component"; then
+  local package_dump
+  if ! package_dump="$(run_adb shell dumpsys package "$PACKAGE" 2>&1)"; then
+    echo "Could not inspect CORE package components." >&2
+    echo "$package_dump" >&2
+    return 1
+  fi
+  if grep -Fq "$component" <<<"$package_dump"; then
     echo "Unexpected component in CORE: $component" >&2
     return 1
   fi
@@ -49,8 +59,8 @@ assert_component_absent() {
 test_core() {
   local apk="$1"
   echo "=== CORE install and smoke test ==="
-  run_adb uninstall "$PACKAGE" >/dev/null 2>&1 || true
-  run_adb install "$apk"
+  run_adb_long uninstall "$PACKAGE" >/dev/null 2>&1 || true
+  run_adb_long install "$apk"
   start_activity "$MAIN"
   wait_for_bootstrap
   start_activity "$CATALOG"
@@ -63,8 +73,8 @@ test_core() {
 test_full() {
   local apk="$1"
   echo "=== FULL install and smoke test ==="
-  run_adb uninstall "$PACKAGE" >/dev/null 2>&1 || true
-  run_adb install "$apk"
+  run_adb_long uninstall "$PACKAGE" >/dev/null 2>&1 || true
+  run_adb_long install "$apk"
   start_activity "$MAIN"
   wait_for_bootstrap
   start_activity "$CATALOG"
@@ -79,7 +89,7 @@ if [[ $# -ne 2 ]]; then
   exit 2
 fi
 
-timeout 120s "$ADB" wait-for-device
+timeout --signal=TERM --kill-after=5s 120s "$ADB" wait-for-device
 test_core "$1"
 test_full "$2"
 echo "Both editions passed emulator install/launch smoke tests. Physical-device tests remain required."
