@@ -40,7 +40,7 @@ jobs:
           CONTAINER_NAME: phantom-bootstrap-${{ matrix.arch }}
         run: |
           set -euo pipefail
-          ./scripts/run-docker.sh ./scripts/build-bootstraps.sh --architectures "${{ matrix.arch }}" -f
+          ./scripts/run-docker.sh ./scripts/build-bootstraps.sh --architectures "${{ matrix.arch }}"
           test -s "bootstrap-${{ matrix.arch }}.zip"
           mkdir -p "$GITHUB_WORKSPACE/bootstrap-output"
           cp "bootstrap-${{ matrix.arch }}.zip" "$GITHUB_WORKSPACE/bootstrap-output/${{ matrix.arch }}.zip"
