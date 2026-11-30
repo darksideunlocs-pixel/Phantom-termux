@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Prepare a pinned upstream Termux package-builder checkout for a PHANTOM-prefix build.
 set -euo pipefail
+APP_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DESTINATION="${1:-termux-packages}"
 COMMIT="${TERMUX_PACKAGES_COMMIT:-f9cfade6b829b54de7090ceca85719ae47e0d68e}"
 REPOSITORY="https://github.com/termux/termux-packages.git"
@@ -28,7 +29,7 @@ if count != 1:
 path.write_text(text.replace(old, new), encoding="utf-8")
 PY
 grep -Fq 'TERMUX_APP__PACKAGE_NAME="com.phantom.termux"' "$DESTINATION/scripts/properties.sh"
-python3 "$OLDPWD/scripts/patch-phantom-bootstrap-source.py" "$DESTINATION"
+python3 "$APP_ROOT/scripts/patch-phantom-bootstrap-source.py" "$DESTINATION"
 git -C "$DESTINATION" diff --check
 printf 'Prepared Termux package source at %s\n' "$COMMIT"
 printf 'PHANTOM package id: com.phantom.termux\n'
