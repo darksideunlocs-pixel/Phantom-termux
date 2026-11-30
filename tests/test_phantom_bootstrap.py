@@ -97,6 +97,7 @@ class PhantomBootstrapPackagerTests(unittest.TestCase):
         for path in (
             ROOT / "scripts" / "prepare-phantom-bootstrap-source.sh",
             ROOT / "scripts" / "build-phantom-bootstrap.sh",
+            ROOT / "scripts" / "run-android-emulator-smoke.sh",
         ):
             result = subprocess.run(
                 ["bash", "-n", str(path)],
