@@ -93,9 +93,9 @@ class ReleaseVerifierTests(unittest.TestCase):
 
     def test_multiple_apk_signers_are_rejected(self):
         self.fake_apksigner.write_text(
-            "#!/bin/sh\\n"
-            "printf 'Signer #1 certificate SHA-256 digest: %s\\\\n' '" + self.cert + "'\\n"
-            "printf 'Signer #2 certificate SHA-256 digest: %s\\\\n' '" + "b" * 64 + "'\\n",
+            "#!/bin/sh\n"
+            "printf 'Signer #1 certificate SHA-256 digest: %s\\n' '" + self.cert + "'\n"
+            "printf 'Signer #2 certificate SHA-256 digest: %s\\n' '" + "b" * 64 + "'\n",
             encoding="utf-8")
         self.fake_apksigner.chmod(0o755)
         with self.assertRaisesRegex(ValueError, "exactly one signer"):
