@@ -196,6 +196,9 @@ tasks.register("verifyPhantomReleaseIdentity") {
             manifest.prefix != "/data/data/com.phantom.termux/files/usr") {
             throw new GradleException("Release blocked: bootstrap manifest does not declare the PHANTOM package and prefix.")
         }
+        if (manifest.patch_set != "phantom-minimal-bootstrap-v1") {
+            throw new GradleException("Release blocked: bootstrap manifest does not identify the reviewed PHANTOM source overlay.")
+        }
         def requiredAbis = ["aarch64", "arm", "i686", "x86_64"]
         if (!(manifest.archives instanceof Map) || !manifest.archives.keySet().containsAll(requiredAbis)) {
             throw new GradleException("Release blocked: bootstrap manifest must hash all four supported ABI archives.")
