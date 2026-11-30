@@ -23,4 +23,14 @@ if ! grep -q "Release signing blocked: missing protected environment variables" 
     cat "$output_file" >&2
     exit 1
 fi
-echo "Release signing gate passed: production signing is blocked without owner-supplied keys."
+
+set +e
+./gradlew --no-daemon :app:verifyPhantomReleaseIdentity >"$output_file" 2>&1
+identity_status=$?
+set -e
+if [[ "$identity_status" -eq 0 ]] || ! grep -q "Release blocked: both editions must use the migrated com.phantom.termux application ID" "$output_file"; then
+    echo "ERROR: independent package identity release gate did not block the current com.termux build." >&2
+    cat "$output_file" >&2
+    exit 1
+fi
+echo "Release gates passed: production signing and the unmigrated package/bootstrap identity both block release packaging."
