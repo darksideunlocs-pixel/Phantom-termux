@@ -75,6 +75,15 @@ public final class BiometricVault {
         return authenticatedCipher.doFinal(encrypted);
     }
 
+    /** Delete the local Keystore key. This does not decrypt or recover existing vault data. */
+    public static void deleteKey() throws Exception {
+        KeyStore keyStore = KeyStore.getInstance(ANDROID_KEYSTORE);
+        keyStore.load(null);
+        if (keyStore.containsAlias(KEY_ALIAS)) {
+            keyStore.deleteEntry(KEY_ALIAS);
+        }
+    }
+
     private static SecretKey getOrCreateKey() throws Exception {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
             throw new UnsupportedOperationException("Biometric vault requires Android 6.0 or later");
