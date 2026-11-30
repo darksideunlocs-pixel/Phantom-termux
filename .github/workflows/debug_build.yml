@@ -41,7 +41,7 @@ jobs:
           EDITION: ${{ matrix.edition }}
         run: |
           set -euo pipefail
-          CURRENT_VERSION_NAME="$(grep -m 1 -E '\\s+versionName \"([^\"]+)\"$' ./app/build.gradle | sed -E 's/.*versionName \"([^\"]+)\"/\\1/')"
+          CURRENT_VERSION_NAME="$(grep -m 1 -E '\s+versionName \"([^\"]+)\"$' ./app/build.gradle | sed -E 's/.*versionName \"([^\"]+)\"/\1/')"
           RELEASE_VERSION_NAME="${CURRENT_VERSION_NAME}+${GITHUB_SHA:0:7}"
           export TERMUX_APP_VERSION_NAME="$RELEASE_VERSION_NAME"
           export TERMUX_PACKAGE_VARIANT="$PACKAGE_VARIANT"
