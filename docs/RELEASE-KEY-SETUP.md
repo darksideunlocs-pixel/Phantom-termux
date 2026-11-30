@@ -47,4 +47,4 @@ Then build the matching release variant, for example:
 ./gradlew :app:assembleFullRelease
 ```
 
-The Gradle release task refuses to package without all four values and an existing keystore file. Debug builds use Gradle's local debug signing configuration and do not read production signing secrets. Do not configure GitHub Actions production secrets or publish release variants while the package identity gate remains blocked.
+The Gradle release task refuses to package without all four values and an existing keystore file. Debug builds use the machine-local Android Gradle debug keystore and do not read production signing secrets. The previously committed untrusted test keystore and its custom Gradle signing configuration have been removed from the current tree. Do not configure GitHub Actions production secrets or publish release variants while the package identity gate remains blocked.
