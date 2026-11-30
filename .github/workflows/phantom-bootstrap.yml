@@ -8,6 +8,7 @@ on:
     paths:
       - '.github/workflows/phantom-bootstrap.yml'
       - 'scripts/prepare-phantom-bootstrap-source.sh'
+      - 'scripts/patch-phantom-bootstrap-source.py'
       - 'scripts/package-phantom-bootstrap.py'
 
 permissions:
