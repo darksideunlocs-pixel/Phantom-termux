@@ -172,7 +172,7 @@ android {
 tasks.register("verifyPhantomReleaseIdentity") {
     doLast {
         def gradleSource = file("build.gradle").getText("UTF-8")
-        def appIds = (gradleSource =~ /applicationId\\s+"([^"]+)"/).collect { it[1] }
+        def appIds = (gradleSource =~ /applicationId\s+"([^"]+)"/).collect { it[1] }
         if (appIds != ["com.phantom.termux", "com.phantom.termux"]) {
             throw new GradleException("Release blocked: both editions must use the migrated com.phantom.termux application ID.")
         }
