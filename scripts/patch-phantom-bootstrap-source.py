@@ -19,13 +19,13 @@ def patch_source(root: Path) -> None:
         "for module in _bz2 _curses _lzma _multiprocessing _sqlite3 _ssl _tkinter zlib _zstd; do",
         "for module in _bz2 _curses _lzma _multiprocessing _sqlite3 _ssl zlib _zstd; do",
     )
+    # Keep optional subpackage metadata so third-party dependency resolution can
+    # still resolve packages that declare python-tkinter. The headless bootstrap
+    # does not install this GUI-only subpackage.
     tkinter_subpackage = root / "packages/python/python-tkinter.subpackage.sh"
     if not tkinter_subpackage.is_file():
-        raise SystemExit(f"Expected optional Tk subpackage not found: {tkinter_subpackage}")
-    disabled = tkinter_subpackage.with_name("python-tkinter.subpackage.disabled")
-    if disabled.exists():
-        raise SystemExit(f"Refusing to overwrite existing patch target: {disabled}")
-    tkinter_subpackage.rename(disabled)
+        raise SystemExit(f"Expected optional Tk subpackage metadata not found: {tkinter_subpackage}")
+
     (root / "PHANTOM-BOOTSTRAP-PATCHES.md").write_text(
         "# PHANTOM bootstrap source overlays\n\n"
         "- Patch set: phantom-minimal-bootstrap-v1\n"
@@ -33,7 +33,7 @@ def patch_source(root: Path) -> None:
         "- Python: omit the optional Tk build dependency and _tkinter hard requirement. "
         "The Android terminal bootstrap is headless; Python CLI, SSL, SQLite, compression "
         "and other required modules remain mandatory. The optional python-tkinter GUI "
-        "subpackage is disabled rather than emitted incomplete.\n"
+        "subpackage metadata is retained for dependency resolution but is not included in the headless bootstrap.\n"
         "- Applied by the versioned PHANTOM preparation script; patching fails closed "
         "if upstream targets change.\n",
         encoding="utf-8",
