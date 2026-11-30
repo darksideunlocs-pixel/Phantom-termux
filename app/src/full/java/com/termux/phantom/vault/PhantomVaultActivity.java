@@ -33,6 +33,8 @@ public final class PhantomVaultActivity extends AppCompatActivity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        getWindow().setFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE,
+            android.view.WindowManager.LayoutParams.FLAG_SECURE);
         vaultFile=new File(getFilesDir(),"phantom-private-vault.bin");
         executor=ContextCompat.getMainExecutor(this);
         LinearLayout page=new LinearLayout(this);
@@ -123,6 +125,11 @@ public final class PhantomVaultActivity extends AppCompatActivity {
             });
             biometric.authenticate(promptInfo("Authenticate to unlock"),new BiometricPrompt.CryptoObject(BiometricVault.newDecryptCipher(sealed)));
         } catch(Exception e) { showError("Could not prepare vault unlock",e); }
+    }
+
+    @Override protected void onStop() {
+        if (editor != null) editor.setText("");
+        super.onStop();
     }
 
     private byte[] readVaultFile() throws Exception {
