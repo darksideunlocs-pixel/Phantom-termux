@@ -1,6 +1,8 @@
 package com.termux.phantom.vault;
 
 import android.os.Bundle;
+import android.app.AlertDialog;
+import android.security.keystore.KeyPermanentlyInvalidatedException;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -105,7 +107,7 @@ public final class PhantomVaultActivity extends AppCompatActivity {
                         java.util.Arrays.fill(sealed, (byte) 0);
                         status.setText("Encrypted vault saved.");
                         editor.setText("");
-                    } catch(Exception e) { showError("Could not save encrypted vault",e); }
+                    } catch(Exception e) { handleVaultException("Could not save encrypted vault",e); }
                     finally { java.util.Arrays.fill(plain, (byte) 0); }
                 }
                 @Override public void onAuthenticationError(int code,@NonNull CharSequence message) {
@@ -114,7 +116,7 @@ public final class PhantomVaultActivity extends AppCompatActivity {
                 }
             });
             biometric.authenticate(promptInfo("Authenticate to encrypt and save"),new BiometricPrompt.CryptoObject(BiometricVault.newEncryptCipher()));
-        } catch(Exception e) { showError("Could not prepare encryption",e); }
+        } catch(Exception e) { handleVaultException("Could not prepare encryption",e); }
     }
 
     private void decryptAndOpen() {
@@ -129,14 +131,14 @@ public final class PhantomVaultActivity extends AppCompatActivity {
                         editor.setText(new String(plain,StandardCharsets.UTF_8));
                         java.util.Arrays.fill(plain,(byte)0);
                         status.setText("Vault unlocked. Clear the screen when finished.");
-                    } catch(Exception e) { showError("Authentication or vault integrity check failed",e); }
+                    } catch(Exception e) { handleVaultException("Authentication or vault integrity check failed",e); }
                 }
                 @Override public void onAuthenticationError(int code,@NonNull CharSequence message) {
                     status.setText("Vault remains locked: "+message);
                 }
             });
             biometric.authenticate(promptInfo("Authenticate to unlock"),new BiometricPrompt.CryptoObject(BiometricVault.newDecryptCipher(sealed)));
-        } catch(Exception e) { showError("Could not prepare vault unlock",e); }
+        } catch(Exception e) { handleVaultException("Could not prepare vault unlock",e); }
     }
 
     @Override protected void onStop() {
@@ -152,6 +154,45 @@ public final class PhantomVaultActivity extends AppCompatActivity {
             while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
             return output.toByteArray();
         }
+    }
+
+    private void handleVaultException(String prefix, Exception error) {
+        Throwable current = error;
+        boolean invalidated = false;
+        while (current != null) {
+            if (current instanceof KeyPermanentlyInvalidatedException) {
+                invalidated = true;
+                break;
+            }
+            current = current.getCause();
+        }
+        if (!invalidated) {
+            showError(prefix,error);
+            return;
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("Vault key invalidated")
+            .setMessage("Android invalidated the biometric-bound encryption key, commonly after biometric enrollment changes. Existing vault contents cannot be recovered with this key. You can keep the encrypted file for forensic/manual backup, or explicitly delete it and reset the vault. Reset permanently destroys the old encrypted contents.")
+            .setNegativeButton("Keep encrypted file", (dialog, which) ->
+                status.setText("Key invalidated. Encrypted vault retained; reset not performed."))
+            .setPositiveButton("Delete and reset", (dialog, which) -> {
+                try {
+                    BiometricVault.deleteKey();
+                    if (vaultFile.exists() && !vaultFile.delete()) {
+                        throw new java.io.IOException("Could not delete invalidated vault file");
+                    }
+                    File temp = new File(getFilesDir(), "phantom-private-vault.tmp");
+                    if (temp.exists() && !temp.delete()) {
+                        throw new java.io.IOException("Could not delete temporary vault file");
+                    }
+                    if (editor != null) editor.setText("");
+                    status.setText("Vault reset. Create a new encrypted vault after biometric authentication.");
+                } catch (Exception resetError) {
+                    showError("Vault reset failed", resetError);
+                }
+            })
+            .setCancelable(false)
+            .show();
     }
 
     private void showError(String prefix,Exception e) {
