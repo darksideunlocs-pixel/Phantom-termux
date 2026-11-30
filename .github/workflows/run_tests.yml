@@ -31,5 +31,7 @@ jobs:
           bash scripts/verify-package-identity.sh
       - name: Run Python release verifier tests
         run: python3 -m unittest discover -s tests -p "test_*.py" -v
+      - name: Verify production release signing is blocked without owner keys
+        run: bash scripts/test-release-signing-gate.sh
       - name: Run Android unit tests
         run: ./gradlew --no-daemon test
