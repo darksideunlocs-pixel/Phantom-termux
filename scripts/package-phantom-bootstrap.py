@@ -10,6 +10,7 @@ from pathlib import Path
 
 ARCHES = ("aarch64", "arm", "i686", "x86_64")
 APP_ID = "com.phantom.termux"
+PATCH_SET = "phantom-minimal-bootstrap-v1"
 PREFIX = "/data/data/com.phantom.termux/files/usr"
 
 def sha256(path: Path) -> str:
@@ -58,6 +59,7 @@ def main() -> None:
         "prefix": PREFIX,
         "source_repository": "https://github.com/termux/termux-packages",
         "source_commit": args.source_commit,
+        "patch_set": PATCH_SET,
         "archives": archive_hashes,
     }
     (args.output / "manifest.json").write_text(
