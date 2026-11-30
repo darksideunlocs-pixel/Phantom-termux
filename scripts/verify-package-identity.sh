@@ -18,9 +18,9 @@ if [[ "$count" -ne 2 ]]; then
 fi
 
 grep -Fq 'manifestPlaceholders.TERMUX_PACKAGE_NAME = "com.termux"' "$GRADLE_FILE"
-grep -Fq 'android:sharedUserId="\${TERMUX_PACKAGE_NAME}"' "$MANIFEST_FILE"
-grep -Fq 'android:authorities="\${TERMUX_PACKAGE_NAME}.files"' "$MANIFEST_FILE"
-grep -Fq 'android:authorities="\${TERMUX_PACKAGE_NAME}.documents"' "$MANIFEST_FILE"
+grep -Fq 'android:sharedUserId="${TERMUX_PACKAGE_NAME}"' "$MANIFEST_FILE"
+grep -Fq 'android:authorities="${TERMUX_PACKAGE_NAME}.files"' "$MANIFEST_FILE"
+grep -Fq 'android:authorities="${TERMUX_PACKAGE_NAME}.documents"' "$MANIFEST_FILE"
 
 if grep -R -n --include='*.gradle' 'applicationId "com.phantom.termux"' app; then
   echo "ERROR: PHANTOM package ID was enabled without the coordinated bootstrap migration." >&2
