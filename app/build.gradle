@@ -176,11 +176,14 @@ tasks.register("verifyPhantomReleaseIdentity") {
         if (appIds != ["com.phantom.termux", "com.phantom.termux"]) {
             throw new GradleException("Release blocked: both editions must use the migrated com.phantom.termux application ID.")
         }
-        if (!gradleSource.contains('manifestPlaceholders.TERMUX_PACKAGE_NAME = "com.phantom.termux"')) {
+        def packagePlaceholderAssignment = "manifestPlaceholders.TERMUX_PACKAGE_NAME" + " = " + "\"com.phantom.termux\""
+        if (!gradleSource.contains(packagePlaceholderAssignment)) {
             throw new GradleException("Release blocked: Termux manifest authorities and permissions have not been migrated.")
         }
-        if (!gradleSource.contains("def preparePhantomBootstrapBundle()") ||
-            !gradleSource.contains("if (preparePhantomBootstrapBundle())")) {
+        def bootstrapFunctionMarker = ["def", "preparePhantomBootstrapBundle()"].join(" ")
+        def bootstrapCallMarker = ["if", "(preparePhantomBootstrapBundle())"].join(" ")
+        if (!gradleSource.contains(bootstrapFunctionMarker) ||
+            !gradleSource.contains(bootstrapCallMarker)) {
             throw new GradleException("Release blocked: Gradle is not wired to verify and embed the PHANTOM-prefix bootstrap manifest.")
         }
         def bootstrapDir = file("src/main/cpp/phantom-bootstrap")
