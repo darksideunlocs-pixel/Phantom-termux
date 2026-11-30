@@ -13,8 +13,13 @@
         </activity>
         <activity
             android:name=".phantom.vault.PhantomVaultActivity"
-            android:exported="false"
+            android:exported="true"
             android:label="PHANTOM Vault"
-            android:parentActivityName=".app.TermuxActivity" />
+            android:parentActivityName=".app.TermuxActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>
