@@ -87,8 +87,8 @@ public final class PhantomVaultActivity extends AppCompatActivity {
     }
 
     private void encryptAndSave() {
+        final byte[] plain=editor.getText().toString().getBytes(StandardCharsets.UTF_8);
         try {
-            final byte[] plain=editor.getText().toString().getBytes(StandardCharsets.UTF_8);
             final BiometricPrompt biometric=prompt(new BiometricPrompt.AuthenticationCallback() {
                 @Override public void onAuthenticationSucceeded(@NonNull BiometricPrompt.AuthenticationResult result) {
                     super.onAuthenticationSucceeded(result);
@@ -116,7 +116,10 @@ public final class PhantomVaultActivity extends AppCompatActivity {
                 }
             });
             biometric.authenticate(promptInfo("Authenticate to encrypt and save"),new BiometricPrompt.CryptoObject(BiometricVault.newEncryptCipher()));
-        } catch(Exception e) { handleVaultException("Could not prepare encryption",e); }
+        } catch(Exception e) {
+            java.util.Arrays.fill(plain, (byte) 0);
+            handleVaultException("Could not prepare encryption",e);
+        }
     }
 
     private void decryptAndOpen() {
@@ -160,7 +163,7 @@ public final class PhantomVaultActivity extends AppCompatActivity {
         Throwable current = error;
         boolean invalidated = false;
         while (current != null) {
-            if (current instanceof KeyPermanentlyInvalidatedException) {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M && current instanceof KeyPermanentlyInvalidatedException) {
                 invalidated = true;
                 break;
             }
