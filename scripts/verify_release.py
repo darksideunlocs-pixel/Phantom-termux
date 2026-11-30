@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify a signed PHANTOM release manifest and its APK. Requires OpenSSL; apksigner is optional unless --require-apksigner is set."""
+"""Strict PHANTOM release verifier. Requires OpenSSL and Android apksigner."""
 import argparse
 import hashlib
 import json
@@ -9,51 +9,75 @@ import sys
 from pathlib import Path
 
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
+SIGNER_RE = re.compile(r"Signer #1 certificate SHA-256 digest: ([0-9a-fA-F:]+)")
 
 def run(args):
-    return subprocess.run(args, check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True).stdout
+    return subprocess.run(args, check=True, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, text=True).stdout
 
-def verify(public_key, manifest, signature, apk, apksigner=None, require_apksigner=False):
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+def verify(public_key, manifest, signature, apk, trusted_public_key_sha256, apksigner):
     public_key, manifest, signature, apk = map(Path, (public_key, manifest, signature, apk))
+    if not HEX64.fullmatch(trusted_public_key_sha256 or ""):
+        raise ValueError("a trusted public-key SHA-256 pin is required")
+    if sha256_file(public_key) != trusted_public_key_sha256:
+        raise ValueError("public key does not match the trusted SHA-256 pin")
+
     raw = manifest.read_bytes()
     run(["openssl", "pkeyutl", "-verify", "-pubin", "-inkey", str(public_key),
          "-sigfile", str(signature), "-rawin", "-in", str(manifest)])
     data = json.loads(raw.decode("utf-8"))
-    expected = data.get("apk_sha256", "")
-    if not isinstance(expected, str) or not HEX64.fullmatch(expected):
-        raise ValueError("manifest apk_sha256 must be 64 lowercase hexadecimal characters")
-    actual = hashlib.sha256(apk.read_bytes()).hexdigest()
-    if actual != expected:
-        raise ValueError("APK SHA-256 does not match signed manifest")
+    if not isinstance(data, dict):
+        raise ValueError("release manifest must be a JSON object")
+
+    version = data.get("version")
+    apk_file = data.get("apk_file")
+    expected_apk = data.get("apk_sha256")
     expected_cert = data.get("signer_cert_sha256")
-    if require_apksigner and not apksigner:
-        raise ValueError("--require-apksigner requires --apksigner")
-    if apksigner:
-        output = run([apksigner, "verify", "--print-certs", str(apk)])
-        match = re.search(r"Signer #1 certificate SHA-256 digest: ([0-9a-fA-F:]+)", output)
-        if not match:
-            raise ValueError("apksigner did not report signer certificate digest")
-        actual_cert = match.group(1).replace(":", "").lower()
-        if not isinstance(expected_cert, str) or not HEX64.fullmatch(expected_cert):
-            raise ValueError("manifest signer_cert_sha256 must be 64 lowercase hexadecimal characters")
-        if actual_cert != expected_cert:
-            raise ValueError("APK signer certificate does not match signed manifest")
-    elif expected_cert and not HEX64.fullmatch(expected_cert):
-        raise ValueError("manifest signer_cert_sha256 is malformed")
-    return data.get("version", "unknown")
+    if not isinstance(version, str) or not version.strip():
+        raise ValueError("manifest version is required")
+    if not isinstance(apk_file, str) or not apk_file or Path(apk_file).name != apk_file:
+        raise ValueError("manifest apk_file must be a simple filename")
+    if apk.name != apk_file:
+        raise ValueError("provided APK filename does not match signed manifest")
+    if not isinstance(expected_apk, str) or not HEX64.fullmatch(expected_apk):
+        raise ValueError("manifest apk_sha256 must be 64 lowercase hexadecimal characters")
+    if not isinstance(expected_cert, str) or not HEX64.fullmatch(expected_cert):
+        raise ValueError("manifest signer_cert_sha256 must be 64 lowercase hexadecimal characters")
+
+    if sha256_file(apk) != expected_apk:
+        raise ValueError("APK SHA-256 does not match signed manifest")
+
+    if not apksigner:
+        raise ValueError("Android apksigner is required for release verification")
+    output = run([apksigner, "verify", "--print-certs", str(apk)])
+    match = SIGNER_RE.search(output)
+    if not match:
+        raise ValueError("apksigner did not report signer certificate digest")
+    actual_cert = match.group(1).replace(":", "").lower()
+    if actual_cert != expected_cert:
+        raise ValueError("APK signer certificate does not match signed manifest")
+    return version
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--public-key", required=True)
+    parser.add_argument("--trusted-public-key-sha256", required=True,
+                        help="SHA-256 of the trusted PEM public-key file, obtained via a separate trusted channel")
     parser.add_argument("--manifest", required=True)
     parser.add_argument("--signature", required=True)
     parser.add_argument("--apk", required=True)
-    parser.add_argument("--apksigner")
-    parser.add_argument("--require-apksigner", action="store_true")
+    parser.add_argument("--apksigner", required=True)
     args = parser.parse_args()
     try:
         version = verify(args.public_key, args.manifest, args.signature, args.apk,
-                         args.apksigner, args.require_apksigner)
+                         args.trusted_public_key_sha256, args.apksigner)
         print("Verified PHANTOM release", version)
     except (OSError, ValueError, subprocess.CalledProcessError, json.JSONDecodeError) as exc:
         print("Release verification FAILED:", exc, file=sys.stderr)
