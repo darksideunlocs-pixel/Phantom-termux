@@ -1,7 +1,10 @@
-name: PHANTOM CORE and FULL debug APKs
+name: PHANTOM CORE and FULL universal APKs
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - "phantom/**"
 
 permissions:
   contents: read
@@ -10,6 +13,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         edition: [core, full]
     steps:
@@ -25,11 +29,29 @@ jobs:
           test -x "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses || true
           "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.14206865"
-      - name: Build selected edition
-        run: ./gradlew --no-daemon ":app:assemble$(echo ${{ matrix.edition }} | sed 's/^./\\U&/')Debug"
-      - name: Upload APKs
+      - name: Build universal APK for selected edition
+        shell: bash
+        env:
+          EDITION: ${{ matrix.edition }}
+          TERMUX_PACKAGE_VARIANT: apt-android-7
+          TERMUX_SPLIT_APKS_FOR_DEBUG_BUILDS: "0"
+        run: |
+          set -euo pipefail
+          if [ "$EDITION" = "core" ]; then
+            TASK=":app:assembleCoreDebug"
+          else
+            TASK=":app:assembleFullDebug"
+          fi
+          ./gradlew --no-daemon "$TASK"
+          APK_DIR="app/build/outputs/apk/$EDITION/debug"
+          find "$APK_DIR" -maxdepth 1 -type f -name '*.apk' -print
+          test "$(find "$APK_DIR" -maxdepth 1 -type f -name '*.apk' | wc -l)" -eq 1
+          (cd "$APK_DIR" && sha256sum ./*.apk > sha256sums.txt)
+      - name: Upload universal APK
         uses: actions/upload-artifact@v4
         with:
-          name: phantom-termux-${{ matrix.edition }}-debug-apks
-          path: app/build/outputs/apk/${{ matrix.edition }}/debug/*.apk
+          name: phantom-termux-${{ matrix.edition }}-universal-apk
+          path: |
+            app/build/outputs/apk/${{ matrix.edition }}/debug/*.apk
+            app/build/outputs/apk/${{ matrix.edition }}/debug/sha256sums.txt
           if-no-files-found: error
