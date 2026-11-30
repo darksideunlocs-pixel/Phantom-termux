@@ -96,24 +96,28 @@ android {
         }
     }
 
+    // Production signing material is supplied only by the repository owner through
+    // protected local environment variables. Never embed passwords or keys in source.
     signingConfigs {
-        debug {
-            storeFile file('testkey_untrusted.jks')
-            keyAlias 'alias'
-            storePassword 'xrj45yWGLbsO7W0v'
-            keyPassword 'xrj45yWGLbsO7W0v'
+        release {
+            storeFile file(System.getenv("PHANTOM_KEYSTORE_PATH") ?: "missing-phantom-release.jks")
+            storePassword System.getenv("PHANTOM_KEYSTORE_PASSWORD") ?: ""
+            keyAlias System.getenv("PHANTOM_KEY_ALIAS") ?: ""
+            keyPassword System.getenv("PHANTOM_KEY_PASSWORD") ?: ""
         }
     }
+
 
     buildTypes {
         release {
             minifyEnabled true
             shrinkResources false // Reproducible builds
+            signingConfig signingConfigs.release
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
 
         debug {
-            signingConfig signingConfigs.debug
+
         }
     }
 
@@ -161,6 +165,31 @@ android {
 
     buildFeatures {
         buildConfig true
+    }
+}
+
+// Every Release task must validate owner-supplied signing material before packaging.
+tasks.register("verifyPhantomReleaseSigning") {
+    doLast {
+        def required = [
+            "PHANTOM_KEYSTORE_PATH",
+            "PHANTOM_KEYSTORE_PASSWORD",
+            "PHANTOM_KEY_ALIAS",
+            "PHANTOM_KEY_PASSWORD"
+        ]
+        def missing = required.findAll { !System.getenv(it) }
+        if (!missing.isEmpty()) {
+            throw new GradleException("Release signing blocked: missing protected environment variables: " + missing.join(", "))
+        }
+        def keystore = file(System.getenv("PHANTOM_KEYSTORE_PATH"))
+        if (!keystore.isFile()) {
+            throw new GradleException("Release signing blocked: PHANTOM_KEYSTORE_PATH does not point to a file")
+        }
+    }
+}
+tasks.configureEach { task ->
+    if (task.name.toLowerCase().contains("release") && task.name != "verifyPhantomReleaseSigning") {
+        task.dependsOn(tasks.named("verifyPhantomReleaseSigning"))
     }
 }
 
