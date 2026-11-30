@@ -63,11 +63,21 @@ jobs:
           disable-linux-hw-accel: auto
           disable-animations: true
           script: |
-            CORE_APK="$(find app/build/outputs/apk/core/debug -maxdepth 1 -name '*universal-debug.apk' -print -quit)"
-            FULL_APK="$(find app/build/outputs/apk/full/debug -maxdepth 1 -name '*universal-debug.apk' -print -quit)"
-            test -n "$CORE_APK"
-            test -n "$FULL_APK"
-            bash scripts/android-smoke-test.sh "$CORE_APK" "$FULL_APK"
+            set -euo pipefail
+            cd "$GITHUB_WORKSPACE"
+            APK_ROOT="$GITHUB_WORKSPACE/app/build/outputs/apk"
+            echo "Smoke-test workspace: $PWD"
+            echo "APK output tree:"
+            find "$APK_ROOT" -maxdepth 4 -type f -name '*.apk' -printf '%p (%s bytes)\\n' || true
+            CORE_APK="$(find "$APK_ROOT/core/debug" -type f -name '*universal-debug.apk' -print -quit 2>/dev/null || true)"
+            FULL_APK="$(find "$APK_ROOT/full/debug" -type f -name '*universal-debug.apk' -print -quit 2>/dev/null || true)"
+            if [[ -z "$CORE_APK" || -z "$FULL_APK" ]]; then
+              echo "Could not locate both universal debug APKs under $APK_ROOT." >&2
+              echo "CORE candidate: ${CORE_APK:-<missing>}" >&2
+              echo "FULL candidate: ${FULL_APK:-<missing>}" >&2
+              exit 1
+            fi
+            bash "$GITHUB_WORKSPACE/scripts/android-smoke-test.sh" "$CORE_APK" "$FULL_APK"
       - name: Capture bounded emulator diagnostics
         if: failure()
         shell: bash
