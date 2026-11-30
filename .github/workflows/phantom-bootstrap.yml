@@ -14,12 +14,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: \${{ github.workflow }}-\${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build-bootstrap:
-    name: Build bootstrap (\${{ matrix.arch }})
+    name: Build bootstrap (${{ matrix.arch }})
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     strategy:
@@ -37,18 +37,18 @@ jobs:
         working-directory: termux-packages
         env:
           TERMUX_BUILDER_IMAGE_NAME: ghcr.io/termux/package-builder
-          CONTAINER_NAME: phantom-bootstrap-\${{ matrix.arch }}
+          CONTAINER_NAME: phantom-bootstrap-${{ matrix.arch }}
         run: |
           set -euo pipefail
-          ./scripts/run-docker.sh ./scripts/build-bootstraps.sh --architectures "\${{ matrix.arch }}" -f
-          test -s "bootstrap-\${{ matrix.arch }}.zip"
+          ./scripts/run-docker.sh ./scripts/build-bootstraps.sh --architectures "${{ matrix.arch }}" -f
+          test -s "bootstrap-${{ matrix.arch }}.zip"
           mkdir -p "$GITHUB_WORKSPACE/bootstrap-output"
-          cp "bootstrap-\${{ matrix.arch }}.zip" "$GITHUB_WORKSPACE/bootstrap-output/\${{ matrix.arch }}.zip"
+          cp "bootstrap-${{ matrix.arch }}.zip" "$GITHUB_WORKSPACE/bootstrap-output/${{ matrix.arch }}.zip"
       - name: Upload architecture bootstrap
         uses: actions/upload-artifact@v4
         with:
-          name: phantom-bootstrap-\${{ matrix.arch }}
-          path: bootstrap-output/\${{ matrix.arch }}.zip
+          name: phantom-bootstrap-${{ matrix.arch }}
+          path: bootstrap-output/${{ matrix.arch }}.zip
           if-no-files-found: error
           retention-days: 14
 
