@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -18,10 +22,14 @@ jobs:
         edition: [core, full]
     steps:
       - uses: actions/checkout@v4
+      - name: Synchronize and validate defensive package catalog
+        run: |
+          python3 scripts/sync_catalog.py
+          python3 scripts/validate_catalog.py
       - name: Verify package identity migration gate
         run: bash scripts/verify-package-identity.sh
-      - name: Validate defensive package catalog
-        run: python3 scripts/validate_catalog.py
+      - name: Verify release gates remain closed
+        run: bash scripts/test-release-signing-gate.sh
       - name: Verify release verifier tests
         run: python3 -m unittest discover -s tests -p "test_*.py"
       - uses: actions/setup-java@v4
