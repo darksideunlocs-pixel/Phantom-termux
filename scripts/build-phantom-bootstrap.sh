@@ -30,7 +30,7 @@ TERMUX_PACKAGES_COMMIT="$COMMIT" bash "$ROOT/scripts/prepare-phantom-bootstrap-s
   TERMUX_BUILDER_IMAGE_NAME="${TERMUX_BUILDER_IMAGE_NAME:-ghcr.io/termux/package-builder}" \
   CONTAINER_NAME="${CONTAINER_NAME:-phantom-package-builder}" \
     ./scripts/run-docker.sh ./scripts/build-bootstraps.sh \
-      --architectures aarch64,arm,i686,x86_64 -f
+      --architectures aarch64,arm,i686,x86_64
 )
 
 mkdir -p "$INPUT_DIR"
