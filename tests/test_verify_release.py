@@ -72,6 +72,35 @@ class ReleaseVerifierTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "filename"):
             self.verify(apk=other)
 
+    def test_unknown_manifest_field_is_rejected(self):
+        self.data["unexpected"] = "not allowed"
+        self.write_signed_manifest()
+        with self.assertRaisesRegex(ValueError, "exactly"):
+            self.verify()
+
+    def test_duplicate_manifest_key_is_rejected(self):
+        raw = (
+            '{"version":"0.2.0","version":"0.2.1",'
+            '"apk_file":"' + self.apk.name + '",'
+            '"apk_sha256":"' + sha256_file(self.apk) + '",'
+            '"signer_cert_sha256":"' + self.cert + '"}'
+        )
+        self.manifest.write_text(raw, encoding="utf-8")
+        subprocess.run([ "openssl", "pkeyutl", "-sign", "-inkey", str(self.private),
+                         "-rawin", "-in", str(self.manifest), "-out", str(self.signature) ], check=True)
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            self.verify()
+
+    def test_multiple_apk_signers_are_rejected(self):
+        self.fake_apksigner.write_text(
+            "#!/bin/sh\\n"
+            "printf 'Signer #1 certificate SHA-256 digest: %s\\\\n' '" + self.cert + "'\\n"
+            "printf 'Signer #2 certificate SHA-256 digest: %s\\\\n' '" + "b" * 64 + "'\\n",
+            encoding="utf-8")
+        self.fake_apksigner.chmod(0o755)
+        with self.assertRaisesRegex(ValueError, "exactly one signer"):
+            self.verify()
+
     def test_tampered_manifest_signature_is_rejected(self):
         self.manifest.write_text(self.manifest.read_text() + " ", encoding="utf-8")
         with self.assertRaises(subprocess.CalledProcessError):
