@@ -24,3 +24,10 @@ Do not change the app ID or Termux shared-user identity as a simple Gradle flavo
 
 ## Build
 Use the repository's Gradle wrapper and Android SDK/NDK versions declared in `gradle.properties`. The existing Termux build may download bootstrap archives during the build. Verify checksums and inspect workflow artifacts before installing any APK.
+
+## v0.2 edition targets
+- Added Gradle `core` and `full` product flavors.
+- CORE has no assistant source or assistant manifest component.
+- FULL includes a voice-input command helper with a small safe command allowlist; it only suggests/copies commands and never executes them.
+- Both flavors currently retain application ID `com.termux` because Termux constants and bootstrap binaries are hard-coded for that package/prefix. Android will allow only one flavor to be installed at a time; installing one replaces the other. Side-by-side installation is blocked until a PHANTOM-specific bootstrap is rebuilt and the Termux shared constants, permissions, authorities, app-data paths, and migrations are updated together.
+- Debug APKs are unsigned beyond the repository's test debug key and are for testing only, not trusted production releases.
