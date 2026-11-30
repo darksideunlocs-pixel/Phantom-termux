@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
   "catalog_version": "0.2.0",
+  "last_reviewed": "2026-11-30",
   "sources": [
     {
       "id": "termux-official",
@@ -37,6 +38,13 @@
       "trust": "upstream-reference",
       "enabled_by_default": false
     }
+  ],
+  "compatibility_classes": [
+    "android-native",
+    "proot-linux",
+    "root-required",
+    "desktop-only",
+    "unknown"
   ],
   "packages": [
     {
@@ -104,6 +112,16 @@
   ],
   "policy": {
     "community_repositories_opt_in": true,
-    "never_execute_catalog_commands_automatically": true
+    "verify_source_and_checksums": true,
+    "never_execute_catalog_commands_automatically": true,
+    "exclude": [
+      "credential theft",
+      "brute force",
+      "unauthorized access",
+      "stealth",
+      "persistence",
+      "malware deployment"
+    ],
+    "authorization_required_for_network_testing": true
   }
 }
