@@ -315,6 +315,57 @@ def downloadBootstrap(String arch, String expectedChecksum, String version) {
     }
 }
 
+// If a verified PHANTOM-prefix bundle is present, embed its archives into the native
+// bootstrap blob inputs. Without the bundle, retain upstream Termux bootstrap behavior.
+def preparePhantomBootstrapBundle() {
+    def bootstrapDir = file("src/main/cpp/phantom-bootstrap")
+    def manifestFile = new File(bootstrapDir, "manifest.json")
+    if (!manifestFile.isFile()) return false
+
+    def manifest = new groovy.json.JsonSlurper().parse(manifestFile)
+    if (manifest.application_id != "com.phantom.termux" ||
+        manifest.prefix != "/data/data/com.phantom.termux/files/usr" ||
+        manifest.source_repository != "https://github.com/termux/termux-packages" ||
+        !(manifest.source_commit instanceof String) ||
+        !(manifest.source_commit ==~ /[0-9a-f]{40}/)) {
+        throw new GradleException("Invalid PHANTOM bootstrap manifest identity or source provenance.")
+    }
+    if (packageVariant != "apt-android-7") {
+        throw new GradleException("PHANTOM bootstrap bundle supports apt-android-7 only; refusing incompatible variant: " + packageVariant)
+    }
+
+    def requiredAbis = ["aarch64", "arm", "i686", "x86_64"]
+    if (!(manifest.archives instanceof Map) || !manifest.archives.keySet().containsAll(requiredAbis)) {
+        throw new GradleException("PHANTOM bootstrap manifest must contain hashes for all four supported ABIs.")
+    }
+
+    requiredAbis.each { arch ->
+        def source = new File(bootstrapDir, arch + ".zip")
+        def expected = manifest.archives[arch]
+        if (!source.isFile() || !(expected instanceof String) || !(expected ==~ /[0-9a-f]{64}/)) {
+            throw new GradleException("Missing PHANTOM bootstrap archive or invalid SHA-256 for " + arch)
+        }
+        def digest = java.security.MessageDigest.getInstance("SHA-256")
+        source.withInputStream { stream ->
+            byte[] buffer = new byte[8192]
+            int count
+            while ((count = stream.read(buffer)) > 0) digest.update(buffer, 0, count)
+        }
+        def actual = digest.digest().encodeHex().toString()
+        if (actual != expected) {
+            throw new GradleException("PHANTOM bootstrap SHA-256 mismatch for " + arch)
+        }
+        def nativeInput = file("src/main/cpp/bootstrap-" + arch + ".zip")
+        java.nio.file.Files.copy(
+            source.toPath(),
+            nativeInput.toPath(),
+            java.nio.file.StandardCopyOption.REPLACE_EXISTING
+        )
+    }
+    logger.quiet("Using verified PHANTOM-prefix bootstrap bundle from " + bootstrapDir)
+    return true
+}
+
 clean {
     doLast {
         def tree = fileTree(new File(projectDir, 'src/main/cpp'))
@@ -326,6 +377,9 @@ clean {
 task downloadBootstraps() {
     doLast {
         def packageVariant = project.ext.packageVariant
+        if (preparePhantomBootstrapBundle()) {
+            return
+        }
         if (packageVariant == "apt-android-7") {
             def version = "2026.02.12-r1" + "%2B" + "apt.android-7"
             downloadBootstrap("aarch64", "ea2aeba8819e517db711f8c32369e89e7c52cee73e07930ff91185e1ab93f4f3", version)
