@@ -179,8 +179,9 @@ tasks.register("verifyPhantomReleaseIdentity") {
         if (!gradleSource.contains('manifestPlaceholders.TERMUX_PACKAGE_NAME = "com.phantom.termux"')) {
             throw new GradleException("Release blocked: Termux manifest authorities and permissions have not been migrated.")
         }
-        if (!gradleSource.contains("PHANTOM_BOOTSTRAP_MANIFEST")) {
-            throw new GradleException("Release blocked: Gradle is not wired to the PHANTOM-prefix bootstrap manifest.")
+        if (!gradleSource.contains("def preparePhantomBootstrapBundle()") ||
+            !gradleSource.contains("if (preparePhantomBootstrapBundle())")) {
+            throw new GradleException("Release blocked: Gradle is not wired to verify and embed the PHANTOM-prefix bootstrap manifest.")
         }
         def bootstrapDir = file("src/main/cpp/phantom-bootstrap")
         def manifestFile = new File(bootstrapDir, "manifest.json")
