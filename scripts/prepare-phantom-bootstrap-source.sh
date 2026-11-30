@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Prepare a pinned upstream Termux package-builder checkout for a PHANTOM-prefix build.
 set -euo pipefail
-DESTINATION="\${1:-termux-packages}"
-COMMIT="\${TERMUX_PACKAGES_COMMIT:-f9cfade6b829b54de7090ceca85719ae47e0d68e}"
+DESTINATION="${1:-termux-packages}"
+COMMIT="${TERMUX_PACKAGES_COMMIT:-f9cfade6b829b54de7090ceca85719ae47e0d68e}"
 REPOSITORY="https://github.com/termux/termux-packages.git"
 if [[ ! "$COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
   echo "TERMUX_PACKAGES_COMMIT must be a full 40-character commit SHA." >&2
