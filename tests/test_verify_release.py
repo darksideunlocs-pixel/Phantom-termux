@@ -92,10 +92,10 @@ class ReleaseVerifierTests(unittest.TestCase):
             self.verify()
 
     def test_multiple_apk_signers_are_rejected(self):
-        script = "\\n".join([
+        script = "\n".join([
             "#!/bin/sh",
-            "printf 'Signer #1 certificate SHA-256 digest: %s\\\\n' '" + self.cert + "'",
-            "printf 'Signer #2 certificate SHA-256 digest: %s\\\\n' '" + "b" * 64 + "'",
+            "printf 'Signer #1 certificate SHA-256 digest: %s\\n' '" + self.cert + "'",
+            "printf 'Signer #2 certificate SHA-256 digest: %s\\n' '" + "b" * 64 + "'",
             ""
         ])
         self.fake_apksigner.write_text(script, encoding="utf-8")
