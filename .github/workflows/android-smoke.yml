@@ -1,0 +1,60 @@
+name: Android emulator smoke tests
+
+on:
+  push:
+    branches:
+      - 'phantom/**'
+  pull_request:
+    branches:
+      - master
+
+permissions:
+  contents: read
+
+jobs:
+  emulator-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v6
+      - name: Setup Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build CORE and FULL debug APKs
+        env:
+          TERMUX_PACKAGE_VARIANT: apt-android-7
+          TERMUX_APP_VERSION_NAME: 0.2.0-ci
+        run: |
+          python3 scripts/validate_catalog.py
+          bash scripts/verify-package-identity.sh
+          ./gradlew --no-daemon assembleCoreDebug assembleFullDebug
+      - name: Run on Android 14 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: |
+            CORE_APK="$(find app/build/outputs/apk/core/debug -maxdepth 1 -name '*universal-debug.apk' -print -quit)"
+            FULL_APK="$(find app/build/outputs/apk/full/debug -maxdepth 1 -name '*universal-debug.apk' -print -quit)"
+            test -n "$CORE_APK"
+            test -n "$FULL_APK"
+            bash scripts/android-smoke-test.sh "$CORE_APK" "$FULL_APK"
+      - name: Upload emulator logs on failure
+        if: failure()
+        run: |
+          mkdir -p emulator-diagnostics
+          adb logcat -d > emulator-diagnostics/logcat.txt || true
+          adb shell dumpsys package com.termux > emulator-diagnostics/package.txt || true
+      - name: Preserve emulator diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phantom-emulator-diagnostics
+          path: emulator-diagnostics/
+          if-no-files-found: ignore
