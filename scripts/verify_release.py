@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
-SIGNER_RE = re.compile(r"Signer #1 certificate SHA-256 digest: ([0-9a-fA-F:]+)")
+SIGNER_RE = re.compile(r"Signer #(\\d+) certificate SHA-256 digest: ([0-9a-fA-F:]+)")
 
 def run(args):
     return subprocess.run(args, check=True, stdout=subprocess.PIPE,
@@ -57,10 +57,10 @@ def verify(public_key, manifest, signature, apk, trusted_public_key_sha256, apks
     if not apksigner:
         raise ValueError("Android apksigner is required for release verification")
     output = run([apksigner, "verify", "--print-certs", str(apk)])
-    match = SIGNER_RE.search(output)
-    if not match:
-        raise ValueError("apksigner did not report signer certificate digest")
-    actual_cert = match.group(1).replace(":", "").lower()
+    matches = SIGNER_RE.findall(output)
+    if len(matches) != 1 or matches[0][0] != "1":
+        raise ValueError("APK must have exactly one signer certificate")
+    actual_cert = matches[0][1].replace(":", "").lower()
     if actual_cert != expected_cert:
         raise ValueError("APK signer certificate does not match signed manifest")
     return version
