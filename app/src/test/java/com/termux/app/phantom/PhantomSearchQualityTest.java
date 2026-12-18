@@ -37,10 +37,18 @@ public class PhantomSearchQualityTest {
     }
 
     @Test
-    public void canonicalUrlDoesNotDropFunctionalParameters() {
+    public void canonicalUrlPreservesFunctionalReferenceParameters() {
         String actual = PhantomSearchEngine.canonicalUrl(
-                "https://example.com/item?id=42&ref=campaign&utm_medium=email");
+                "https://example.com/item?id=42&ref=campaign&source=partner&utm_medium=email");
 
-        Assert.assertEquals("https://example.com/item?id=42", actual);
+        Assert.assertEquals("https://example.com/item?id=42&ref=campaign&source=partner", actual);
+    }
+
+    @Test
+    public void canonicalUrlKeepsFunctionalSourceAndReferenceValuesWhileDroppingClickIds() {
+        String actual = PhantomSearchEngine.canonicalUrl(
+                "https://example.com/article?source=journal&ref=related&gclid=tracking123#top");
+
+        Assert.assertEquals("https://example.com/article?ref=related&source=journal", actual);
     }
 }
