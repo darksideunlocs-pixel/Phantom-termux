@@ -23,7 +23,7 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Set up Java 17
+      - name: Set up Java 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -55,6 +55,17 @@ jobs:
           echo "APK_PATH=$APK" >> "$GITHUB_ENV"
           sha256sum "$APK" | tee app/build/outputs/apk/debug/SHA256SUMS.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -E "package:|sdkVersion:|targetSdkVersion:"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
+      - name: Install and launch on Android 15 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_2
+          script: |
+            adb install -r "$APK_PATH"
+            adb shell am start -W -n com.termux/.app.TermuxActivity
+            adb shell pidof com.termux
       - name: Upload installable debug APK
         uses: actions/upload-artifact@v4
         with:
