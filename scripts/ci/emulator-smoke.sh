@@ -45,12 +45,12 @@ while [ "$SECONDS" -lt "$LAUNCH_DEADLINE" ]; do
     fi
     printf '%s\\n' "$DIAGNOSTIC"
     for PROVIDER in "DuckDuckGo" "Bing RSS" "Google News RSS" "GDELT" "Wikipedia" "OpenAlex" "Crossref" "Internet Archive" "arXiv" "PubMed"; do
-      if ! printf '%s' "$DIAGNOSTIC" | grep -Fq "$PROVIDER:"; then
-        echo "::error::No diagnostic result was logged for $PROVIDER."
+      if ! printf '%s' "$DIAGNOSTIC" | grep -Fq "$PROVIDER: OK"; then
+        echo "::error::Provider $PROVIDER did not return a successful, parsed result."
         exit 1
       fi
     done
-    echo "PASS: live request/parser checks executed for all ten built-in providers."
+    echo "PASS: all ten built-in providers returned successful parsed results."
     exit 0
   fi
   sleep 5
