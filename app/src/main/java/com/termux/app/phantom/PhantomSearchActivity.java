@@ -46,7 +46,7 @@ public class PhantomSearchActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        setTitle("PHANTOM SEARCH v0.2");
+        setTitle("PHANTOM SEARCH v0.3");
         int pad = dp(16);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -263,14 +263,49 @@ public class PhantomSearchActivity extends Activity {
                 .setItems(options, (dialog, which) -> {
                     if (which == 0) { showAddProviderDialog(); return; }
                     PhantomSearchProviderManager.Provider p = providers.get(which - 1);
-                    String[] actions = {p.enabled ? "Disable provider" : "Enable provider", "Remove provider"};
+                    String[] actions = {p.enabled ? "Disable provider" : "Enable provider", "Edit provider", "Remove provider"};
                     new AlertDialog.Builder(this).setTitle(p.name).setItems(actions, (d, action) -> {
                         if (action == 0) PhantomSearchProviderManager.setEnabled(this, p.name, !p.enabled);
+                        else if (action == 1) { showEditProviderDialog(p); return; }
                         else PhantomSearchProviderManager.remove(this, p.name);
                         refreshProviderFilter();
                         toast("Provider settings updated.");
                     }).show();
                 }).setNegativeButton("Close", null).show();
+    }
+
+    private void showEditProviderDialog(PhantomSearchProviderManager.Provider provider) {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(18), dp(8), dp(18), dp(4));
+        EditText name = new EditText(this);
+        name.setSingleLine(true);
+        name.setText(provider.name);
+        name.setHint("Provider name");
+        EditText template = new EditText(this);
+        template.setSingleLine(true);
+        template.setText(provider.template);
+        template.setHint("https://search.example/api?q={query}");
+        EditText format = new EditText(this);
+        format.setSingleLine(true);
+        format.setText(provider.format);
+        format.setHint("Format: json or rss");
+        form.addView(name, matchWrap());
+        form.addView(template, matchWrap());
+        form.addView(format, matchWrap());
+        new AlertDialog.Builder(this).setTitle("EDIT CUSTOM SEARCH PROVIDER")
+                .setMessage("The endpoint must remain public HTTPS. Private/local hosts and credentials are blocked. Keep {query} in the URL.")
+                .setView(form)
+                .setPositiveButton("Save changes", (d, w) -> {
+                    try {
+                        PhantomSearchProviderManager.edit(this, provider.name, name.getText().toString(),
+                                template.getText().toString(), format.getText().toString());
+                        refreshProviderFilter();
+                        toast("Provider updated.");
+                    } catch (Exception e) {
+                        toast(e.getMessage() == null ? "Provider could not be updated." : e.getMessage());
+                    }
+                }).setNegativeButton("Cancel", null).show();
     }
 
     private void showAddProviderDialog() {
