@@ -188,7 +188,7 @@ public final class PhantomSearchProviderManager {
         }
         HttpURLConnection c=(HttpURLConnection)new URL(endpoint).openConnection();
         c.setConnectTimeout(6000); c.setReadTimeout(6000); c.setInstanceFollowRedirects(false);
-        c.setRequestProperty("User-Agent","PhantomSearch/0.2 (custom-provider)");
+        c.setRequestProperty("User-Agent","PhantomSearch/0.3 (custom-provider)");
         c.setRequestProperty("Accept","rss".equals(p.format)?"application/rss+xml,application/xml":"application/json");
         String body;
         try {
