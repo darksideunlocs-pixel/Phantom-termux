@@ -158,6 +158,7 @@ public class PhantomSearchActivity extends Activity {
         status.setText("Checking built-in and custom provider endpoints…");
         worker.execute(() -> {
             String result = PhantomSearchEngine.checkProviders(this);
+            String customChecks = PhantomSearchProviderManager.checkProviders(this);
             String summary = PhantomSearchEngine.healthReport(this) + "\\nCustom providers:\\n" + PhantomSearchProviderManager.healthReport(this);
             runOnUiThread(() -> {
                 status.setText("Provider health check complete:\n" + result + "\nHealth / failover state:\n" + summary);
