@@ -7,6 +7,7 @@ on:
       - 'phantom-search/v0.4-search-quality'
     paths:
       - 'app/**'
+      - 'scripts/ci/**'
       - 'gradle.properties'
       - 'build.gradle'
       - 'settings.gradle'
