@@ -309,8 +309,10 @@ public final class PhantomSearchEngine {
                 }
             }
             java.util.Collections.sort(kept, String.CASE_INSENSITIVE_ORDER);
-            String query = kept.isEmpty() ? null : join(kept, "&");
-            return new java.net.URI(scheme, uri.getRawUserInfo(), host, port, path, query, null).toASCIIString();
+            String query = kept.isEmpty() ? "" : "?" + join(kept, "&");
+            if (!"http".equals(scheme) && !"https".equals(scheme)) return value.trim();
+            String authorityHost = host.indexOf(':') >= 0 && !host.startsWith("[") ? "[" + host + "]" : host;
+            return scheme + "://" + authorityHost + (port < 0 ? "" : ":" + port) + path + query;
         } catch (Exception ignored) {
             String fallback = value.trim();
             int hash = fallback.indexOf('#');
