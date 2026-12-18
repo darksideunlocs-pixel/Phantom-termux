@@ -90,10 +90,24 @@ jobs:
               sleep 5
             done
             echo "Emulator boot completed."
-            timeout 120s adb -s "$ANDROID_SERIAL" install -r "$APK_PATH"
-            timeout 120s adb -s "$ANDROID_SERIAL" shell am start -W -n com.termux/.app.phantom.PhantomDashboardActivity
-            timeout 30s adb -s "$ANDROID_SERIAL" shell pidof com.termux | grep -q .
-            echo "APK installed and app process is running on $ANDROID_SERIAL."
+            timeout 360s adb -s "$ANDROID_SERIAL" install -r "$APK_PATH"
+            timeout 60s adb -s "$ANDROID_SERIAL" shell am start -n com.termux/.app.phantom.PhantomDashboardActivity
+            LAUNCH_DEADLINE=$((SECONDS + 180))
+            while [ "$SECONDS" -lt "$LAUNCH_DEADLINE" ]; do
+              if timeout 30s adb -s "$ANDROID_SERIAL" shell pidof com.termux | grep -q . &&
+                 timeout 30s adb -s "$ANDROID_SERIAL" shell dumpsys activity activities |
+                   grep -E 'mResumedActivity|topResumedActivity' |
+                   grep -Fq 'com.termux/.app.phantom.PhantomDashboardActivity'; then
+                echo "Dashboard activity is resumed and app process is running on $ANDROID_SERIAL."
+                exit 0
+              fi
+              sleep 5
+            done
+            echo "::error::Dashboard activity did not reach the resumed foreground state."
+            adb -s "$ANDROID_SERIAL" shell pidof com.termux || true
+            timeout 30s adb -s "$ANDROID_SERIAL" shell dumpsys activity activities | tail -n 100 || true
+            timeout 30s adb -s "$ANDROID_SERIAL" logcat -d -t 400 || true
+            exit 1
       - name: Upload installable debug APK
         uses: actions/upload-artifact@v4
         with:
