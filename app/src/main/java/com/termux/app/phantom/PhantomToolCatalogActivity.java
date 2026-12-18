@@ -10,6 +10,7 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -135,7 +136,7 @@ public final class PhantomToolCatalogActivity extends Activity {
             b.setOnClickListener(v->{ category=c; render(); });
             categories.addView(b,new LinearLayout.LayoutParams(-2,-2));
         }
-        ScrollView categoryScroll=new ScrollView(this);
+        HorizontalScrollView categoryScroll=new HorizontalScrollView(this);
         categoryScroll.setHorizontalScrollBarEnabled(true);
         categoryScroll.addView(categories);
         root.addView(categoryScroll);
