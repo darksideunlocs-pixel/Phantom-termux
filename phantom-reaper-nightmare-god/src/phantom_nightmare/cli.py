@@ -1,15 +1,19 @@
 from __future__ import annotations
-import argparse, ast, json, os, platform, shutil, socket, ssl, sys
+import argparse, ast, getpass, json, os, platform, shutil, socket, ssl, sys
 from pathlib import Path
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 from .advisories import audit_requirements
+from .vault import (
+    VaultError, default_vault_path, delete_secret, get_secret,
+    initialize, list_names, set_secret,
+)
 
 ROOT = Path(__file__).resolve().parent
 CATALOG = json.loads((ROOT / "catalog.json").read_text(encoding="utf-8"))
 
 def doctor():
-    print(f"PHANTOM REAPER NIGHTMARE GOD v0.2.0 | {platform.system()} {platform.release()} | Python {platform.python_version()}")
+    print(f"PHANTOM REAPER NIGHTMARE GOD v0.3.0 | {platform.system()} {platform.release()} | Python {platform.python_version()}")
     print("ANDROID/TERMUX", "yes" if "ANDROID_ROOT" in os.environ or "com.termux" in os.environ.get("PREFIX","") else "no")
     for cmd in ("git","python","openssl","nmap","tcpdump","tshark","wireshark","testssl","nikto","whatweb","gobuster","sqlmap","msfconsole","burpsuite","zaproxy","lynis","chkrootkit","rkhunter","john","hashcat","r2","ghidra","semgrep","pip-audit"):
         print(f"{'FOUND' if shutil.which(cmd) else '—'}  {cmd}")
@@ -31,7 +35,7 @@ def inventory():
     except OSError: print("INTERFACES unavailable on this platform")
 
 def url_check(url):
-    req=Request(url,headers={"User-Agent":"Phantom-Nightmare/0.2 security-posture-check"},method="GET")
+    req=Request(url,headers={"User-Agent":"Phantom-Nightmare/0.3 security-posture-check"},method="GET")
     try:
         with urlopen(req,timeout=8,context=ssl.create_default_context()) as r:
             h={k.lower():v for k,v in r.headers.items()}
@@ -81,6 +85,36 @@ if __name__=="__main__": main()
 '''
     p=Path(output); p.parent.mkdir(parents=True,exist_ok=True); p.write_text(source,encoding="utf-8"); print("Generated:",p)
 
+def vault_command(args):
+    path = Path(args.path).expanduser() if args.path else default_vault_path()
+    try:
+        if args.vault_action == "init":
+            password = getpass.getpass("Create vault passphrase (12+ characters): ")
+            confirm = getpass.getpass("Confirm passphrase: ")
+            if password != confirm: raise VaultError("Passphrases did not match.")
+            initialize(path, password)
+            print(f"Encrypted vault initialized: {path}")
+        elif args.vault_action == "set":
+            password = getpass.getpass("Vault passphrase: ")
+            value = getpass.getpass("Secret value (input hidden): ")
+            set_secret(path, password, args.name, value)
+            print(f"Stored encrypted entry: {args.name}")
+        elif args.vault_action == "get":
+            password = getpass.getpass("Vault passphrase: ")
+            print(get_secret(path, password, args.name))
+        elif args.vault_action == "list":
+            password = getpass.getpass("Vault passphrase: ")
+            names = list_names(path, password)
+            print("\n".join(names) if names else "Vault is empty.")
+        elif args.vault_action == "delete":
+            password = getpass.getpass("Vault passphrase: ")
+            delete_secret(path, password, args.name)
+            print(f"Deleted entry: {args.name}")
+        return 0
+    except VaultError as exc:
+        print(f"VAULT ERROR: {exc}", file=sys.stderr)
+        return 2
+
 def main():
     p=argparse.ArgumentParser(prog="phantom",description="Phantom Reaper Nightmare God defensive security suite")
     sub=p.add_subparsers(dest="cmd",required=True)
@@ -90,6 +124,12 @@ def main():
     d=sub.add_parser("dep-audit",help="Query OSV advisories for pinned requirements")
     d.add_argument("requirements"); d.add_argument("--output")
     f=sub.add_parser("forge"); f.add_argument("template",choices=["headers-check"]); f.add_argument("--output",default="headers_check.py")
+    v=sub.add_parser("vault",help="Manage encrypted local secrets")
+    vs=v.add_subparsers(dest="vault_action",required=True)
+    for action in ("init","list"):
+        q=vs.add_parser(action); q.add_argument("--path")
+    for action in ("set","get","delete"):
+        q=vs.add_parser(action); q.add_argument("name"); q.add_argument("--path")
     args=p.parse_args()
     if args.cmd=="doctor": doctor(); return 0
     if args.cmd=="catalog": catalog(); return 0
@@ -100,6 +140,7 @@ def main():
     if args.cmd=="code-audit": return code_audit(args.path)
     if args.cmd=="dep-audit": return audit_requirements(args.requirements,args.output)
     if args.cmd=="forge": forge_headers(args.output); return 0
+    if args.cmd=="vault": return vault_command(args)
     return 2
 
 if __name__=="__main__": raise SystemExit(main())

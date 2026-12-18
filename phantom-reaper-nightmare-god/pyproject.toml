@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "phantom-reaper-nightmare-god"
-version = "0.2.0"
-description = "Android-first defensive security toolkit and curated distro tool registry"
+version = "0.3.0"
+description = "Android-first defensive security toolkit with encrypted local vault"
 requires-python = ">=3.10"
-dependencies = []
+dependencies = ["cryptography>=42"]
 
 [project.scripts]
 phantom = "phantom_nightmare.cli:main"
