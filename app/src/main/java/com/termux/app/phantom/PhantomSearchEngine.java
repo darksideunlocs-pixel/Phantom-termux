@@ -15,6 +15,10 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 /** Multi-provider search using public endpoints; no API key is embedded. */
 public final class PhantomSearchEngine {
@@ -23,21 +27,20 @@ public final class PhantomSearchEngine {
 
     public static List<PhantomSearchResult> search(String query) {
         Map<String, PhantomSearchResult> merged = new LinkedHashMap<>();
-        runProvider(merged, "DuckDuckGo", () -> duckDuckGo(query));
-        runProvider(merged, "Wikipedia", () -> wikipedia(query));
-        runProvider(merged, "Bing RSS", () -> bingRss(query));
-        return new ArrayList<>(merged.values());
-    }
-
-    private interface ProviderCall { List<PhantomSearchResult> run() throws Exception; }
-    private static void runProvider(Map<String, PhantomSearchResult> out, String name, ProviderCall call) {
+        ExecutorService pool = Executors.newFixedThreadPool(3);
         try {
-            for (PhantomSearchResult item : call.run()) {
-                if (isHttp(item.url)) out.putIfAbsent(item.url, item);
+            List<Future<List<PhantomSearchResult>>> tasks = new ArrayList<>();
+            tasks.add(pool.submit(() -> duckDuckGo(query)));
+            tasks.add(pool.submit(() -> wikipedia(query)));
+            tasks.add(pool.submit(() -> bingRss(query)));
+            for (Future<List<PhantomSearchResult>> task : tasks) {
+                try {
+                    for (PhantomSearchResult item : task.get(11, TimeUnit.SECONDS))
+                        if (isHttp(item.url)) merged.putIfAbsent(item.url, item);
+                } catch (Exception ignored) { task.cancel(true); }
             }
-        } catch (Exception ignored) {
-            // A provider outage or rate limit must not prevent other providers from returning.
-        }
+        } finally { pool.shutdownNow(); }
+        return new ArrayList<>(merged.values());
     }
 
     private static List<PhantomSearchResult> duckDuckGo(String query) throws Exception {
