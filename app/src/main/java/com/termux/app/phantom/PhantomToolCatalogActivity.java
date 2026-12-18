@@ -8,6 +8,7 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.HorizontalScrollView;
@@ -17,6 +18,8 @@ import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Locale;
 
 /**
@@ -36,6 +39,16 @@ public final class PhantomToolCatalogActivity extends Activity {
     }
 
     private final List<Tool> tools = Arrays.asList(
+        new Tool("QEMU", "Cross-platform execution", "Windows • macOS • Linux • supported Android hosts",
+            "Open-source machine emulator and virtualizer; guest OS and hardware support depend on host capabilities.", "https://www.qemu.org/download/"),
+        new Tool("Wine", "Cross-platform execution", "Linux • macOS",
+            "Compatibility layer for some Windows applications; not every app or driver is supported.", "https://www.winehq.org/"),
+        new Tool("Docker Desktop", "Cross-platform execution", "Windows • macOS • Linux",
+            "Run supported containerized software in isolated environments; containers are not full hardware emulation.", "https://www.docker.com/products/docker-desktop/"),
+        new Tool("Podman", "Cross-platform execution", "Linux • Windows • macOS",
+            "Open container engine for compatible command-line workloads.", "https://podman.io/"),
+        new Tool("Termux", "Cross-platform execution", "Android",
+            "Linux terminal and package environment for Android; packages must match Android and CPU architecture.", "https://f-droid.org/packages/com.termux/"),
         new Tool("Nmap", "Security testing", "Windows • macOS • Linux • Android (Termux)",
             "Network discovery and security auditing on systems you own or are authorized to test.", "https://nmap.org/download.html"),
         new Tool("Wireshark", "Security testing", "Windows • macOS • Linux",
@@ -95,6 +108,8 @@ public final class PhantomToolCatalogActivity extends Activity {
     private LinearLayout list;
     private EditText search;
     private String category = "All categories";
+    private final Set<Tool> selected = new HashSet<>();
+    private Button selectedButton;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -124,6 +139,12 @@ public final class PhantomToolCatalogActivity extends Activity {
         search.setTextColor(0xFFFFFFFF);
         search.setHintTextColor(0xFF8793A4);
         root.addView(search,new LinearLayout.LayoutParams(-1,-2));
+
+        selectedButton=new Button(this);
+        selectedButton.setAllCaps(false);
+        selectedButton.setText("Open selected official pages (0)");
+        selectedButton.setOnClickListener(v->openSelected());
+        root.addView(selectedButton,new LinearLayout.LayoutParams(-1,-2));
 
         LinearLayout categories=new LinearLayout(this);
         categories.setOrientation(LinearLayout.HORIZONTAL);
@@ -184,6 +205,15 @@ public final class PhantomToolCatalogActivity extends Activity {
             title.setTextSize(16);
             title.setTypeface(null,1);
             card.addView(title);
+            CheckBox pick=new CheckBox(this);
+            pick.setText("Add to selected downloads");
+            pick.setTextColor(0xFFBAC4D3);
+            pick.setChecked(selected.contains(t));
+            pick.setOnCheckedChangeListener((button,checked)->{
+                if(checked) selected.add(t); else selected.remove(t);
+                updateSelectedLabel();
+            });
+            card.addView(pick);
             TextView detail=new TextView(this);
             detail.setText(t.category+"  •  "+t.platforms+"\n"+t.summary);
             detail.setTextColor(0xFFBAC4D3);
@@ -197,6 +227,7 @@ public final class PhantomToolCatalogActivity extends Activity {
             card.addView(open);
             list.addView(card,cp);
         }
+        updateSelectedLabel();
         if(count==0) {
             TextView empty=new TextView(this);
             empty.setText("No catalog entries match this filter.");
@@ -205,6 +236,21 @@ public final class PhantomToolCatalogActivity extends Activity {
         }
     }
 
+    private void updateSelectedLabel() {
+        if(selectedButton!=null) selectedButton.setText("Open selected official pages ("+selected.size()+")");
+    }
+    private void openSelected() {
+        if(selected.isEmpty()) {
+            Toast.makeText(this,"Select at least one tool first.",Toast.LENGTH_LONG).show();
+            return;
+        }
+        List<Tool> copy=new ArrayList<>(selected);
+        selected.clear();
+        updateSelectedLabel();
+        for(Tool tool:copy) openOfficial(tool.url);
+        Toast.makeText(this,"Opened official pages for "+copy.size()+" selected tools. Complete downloads on each publisher site.",Toast.LENGTH_LONG).show();
+        render();
+    }
     private void openOfficial(String address) {
         try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(address))); }
         catch(Exception e) { Toast.makeText(this,"No browser is available.",Toast.LENGTH_LONG).show(); }
