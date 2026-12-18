@@ -102,7 +102,7 @@ public final class PhantomSearchEngine {
                 List<PhantomSearchResult> sample = providerTask(provider, "phantom search test").call();
                 if (sample == null) throw new java.io.IOException("provider returned no response");
                 markHealthy(health, provider);
-                out.append(provider).append(": OK • ").append(sample.size()).append(" parsed results\\n");
+                out.append(provider).append(": OK • ").append(sample.size()).append(" parsed results\n");
             } catch (Exception e) {
                 markFailed(health, provider);
                 String reason = e.getMessage() == null ? "request or parsing failed" : e.getMessage();
