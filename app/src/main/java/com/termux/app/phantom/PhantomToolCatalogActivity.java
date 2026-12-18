@@ -112,7 +112,61 @@ public final class PhantomToolCatalogActivity extends Activity {
         new Tool("Linux local account management", "Linux tools", "Linux",
             "Reference for managing local users on systems you administer; use normal administrator authentication.", "https://man7.org/linux/man-pages/man8/userdel.8.html"),
         new Tool("Microsoft account closure", "Account management", "Windows • web",
-            "Close your own Microsoft account after reviewing subscriptions, balances and recovery options.", "https://account.live.com/closeaccount.aspx")
+            "Close your own Microsoft account after reviewing subscriptions, balances and recovery options.", "https://account.live.com/closeaccount.aspx"),
+        new Tool("Git", "Developer tools", "Windows • macOS • Linux • Android (Termux)",
+            "Distributed version control for source code and project history.", "https://git-scm.com/downloads"),
+        new Tool("GitHub CLI", "Developer tools", "Windows • macOS • Linux",
+            "Manage repositories, issues, pull requests and releases from the command line.", "https://cli.github.com/"),
+        new Tool("Android Studio", "Developer tools", "Windows • macOS • Linux",
+            "Official Android IDE with SDK Manager, emulator and build tools.", "https://developer.android.com/studio"),
+        new Tool("Visual Studio Code", "Developer tools", "Windows • macOS • Linux",
+            "Extensible code editor with debugging and source-control integrations.", "https://code.visualstudio.com/"),
+        new Tool("Python", "Developer tools", "Windows • macOS • Linux • Android (Termux)",
+            "Python runtime and official documentation for automation and application development.", "https://www.python.org/downloads/"),
+        new Tool("Node.js", "Developer tools", "Windows • macOS • Linux",
+            "JavaScript runtime and package ecosystem for local development.", "https://nodejs.org/en/download"),
+        new Tool("Go", "Developer tools", "Windows • macOS • Linux",
+            "Official Go compiler, standard library and tooling.", "https://go.dev/dl/"),
+        new Tool("Rust", "Developer tools", "Windows • macOS • Linux",
+            "Rust compiler and Cargo toolchain from the official project.", "https://www.rust-lang.org/tools/install"),
+        new Tool("curl", "Network diagnostics", "Windows • macOS • Linux • Android (Termux)",
+            "Transfer data and inspect HTTP/API behavior against systems you are permitted to access.", "https://curl.se/download.html"),
+        new Tool("OpenSSL", "Network diagnostics", "Windows • macOS • Linux • Android (Termux)",
+            "TLS, certificate and cryptographic diagnostics for authorized administration.", "https://www.openssl.org/source/"),
+        new Tool("DNS utilities (BIND)", "Network diagnostics", "Windows • macOS • Linux",
+            "Includes dig and related tools for DNS troubleshooting.", "https://www.isc.org/bind/"),
+        new Tool("MTR", "Network diagnostics", "Linux • macOS",
+            "Combine route tracing and latency measurements on networks you administer.", "https://www.bitwizard.nl/mtr/"),
+        new Tool("iperf3", "Network diagnostics", "Windows • macOS • Linux",
+            "Measure throughput between endpoints you control.", "https://iperf.fr/iperf-download.php"),
+        new Tool("Trivy", "Security testing", "Windows • macOS • Linux",
+            "Scan your own source, container images and dependencies for known vulnerabilities and misconfigurations.", "https://trivy.dev/"),
+        new Tool("OSV-Scanner", "Security testing", "Windows • macOS • Linux",
+            "Check project dependencies against the Open Source Vulnerabilities database.", "https://google.github.io/osv-scanner/"),
+        new Tool("Syft", "Security testing", "Windows • macOS • Linux",
+            "Generate software bills of materials for container images and filesystems you own.", "https://github.com/anchore/syft"),
+        new Tool("Grype", "Security testing", "Windows • macOS • Linux",
+            "Find known vulnerabilities in software packages and SBOMs.", "https://github.com/anchore/grype"),
+        new Tool("Semgrep", "Security testing", "Windows • macOS • Linux",
+            "Static analysis for source code in repositories you own or are authorized to review.", "https://semgrep.dev/docs/"),
+        new Tool("Lynis", "Security testing", "Linux • macOS",
+            "Audit system configuration and security posture on systems you administer.", "https://cisofy.com/lynis/"),
+        new Tool("tcpdump", "Network diagnostics", "Linux • macOS • Android (root/compatible host)",
+            "Command-line packet capture for networks where you have monitoring permission.", "https://www.tcpdump.org/"),
+        new Tool("KeePassXC", "Privacy & credentials", "Windows • macOS • Linux",
+            "Offline password manager; protect the database with a strong master password and backups.", "https://keepassxc.org/download/"),
+        new Tool("VeraCrypt", "Privacy & credentials", "Windows • macOS • Linux",
+            "Encrypt local files, volumes and removable drives you own.", "https://www.veracrypt.fr/en/Downloads.html"),
+        new Tool("Bitwarden", "Privacy & credentials", "Windows • macOS • Linux • Android • iOS • web",
+            "Password manager with official clients and account recovery guidance.", "https://bitwarden.com/download/"),
+        new Tool("ExifTool", "Privacy & forensics", "Windows • macOS • Linux",
+            "Inspect and manage metadata in files you own or are authorized to examine.", "https://exiftool.org/"),
+        new Tool("Autopsy", "Privacy & forensics", "Windows • Linux",
+            "Digital forensics platform for analyzing disk images and evidence with proper authorization.", "https://www.autopsy.com/download/"),
+        new Tool("DB Browser for SQLite", "Developer tools", "Windows • macOS • Linux",
+            "Inspect and edit SQLite databases with a desktop interface.", "https://sqlitebrowser.org/dl/"),
+        new Tool("Postman", "Developer tools", "Windows • macOS • Linux • web",
+            "Design and test APIs using endpoints and credentials you are authorized to use.", "https://www.postman.com/downloads/")
     );
 
     private LinearLayout list;
@@ -158,7 +212,7 @@ public final class PhantomToolCatalogActivity extends Activity {
 
         LinearLayout categories=new LinearLayout(this);
         categories.setOrientation(LinearLayout.HORIZONTAL);
-        String[] cats={"All categories","Security testing","Cross-platform","Android","Apple","Windows","Linux","GSM","Account"};
+        String[] cats={"All categories","Security testing","Cross-platform","Developer tools","Network diagnostics","Privacy","Android","Apple","Windows","Linux","GSM","Account"};
         for(String c:cats) {
             Button b=new Button(this);
             b.setText(c);
