@@ -94,6 +94,23 @@ public final class PhantomSearchProviderManager {
         return out.toString();
     }
 
+    public static String checkProviders(Context context) {
+        StringBuilder out=new StringBuilder();
+        SharedPreferences health=context.getSharedPreferences(HEALTH,0);
+        for(Provider provider:list(context)) {
+            if(!provider.enabled) { out.append(provider.name).append(": disabled\\n"); continue; }
+            try {
+                List<PhantomSearchResult> sample=fetch(provider,"phantom health check");
+                health.edit().putInt(provider.name+".failures",0).putLong(provider.name+".last_ok",System.currentTimeMillis()).apply();
+                out.append(provider.name).append(": OK • ").append(sample.size()).append(" sample results\\n");
+            } catch(Exception e) {
+                health.edit().putInt(provider.name+".failures",health.getInt(provider.name+".failures",0)+1).putLong(provider.name+".failed_at",System.currentTimeMillis()).apply();
+                out.append(provider.name).append(": unavailable • ").append(e.getMessage()==null?"request failed":e.getMessage()).append('\\n');
+            }
+        }
+        return out.toString();
+    }
+
     public static List<PhantomSearchResult> search(Context context,String query) {
         List<Provider> providers=list(context);
         ExecutorService pool=Executors.newFixedThreadPool(Math.max(1,Math.min(4,providers.size())));
@@ -158,10 +175,13 @@ public final class PhantomSearchProviderManager {
                 }
             }
         } else {
-            JSONObject root=new JSONObject(body);
-            JSONArray rows=root.optJSONArray("results");
-            if(rows==null) rows=root.optJSONArray("items");
-            if(rows==null && body.trim().startsWith("[")) rows=new JSONArray(body);
+            JSONArray rows=null;
+            if(body.trim().startsWith("[")) rows=new JSONArray(body);
+            else {
+                JSONObject root=new JSONObject(body);
+                rows=root.optJSONArray("results");
+                if(rows==null) rows=root.optJSONArray("items");
+            }
             if(rows!=null) for(int i=0;i<rows.length() && i<15;i++) {
                 JSONObject row=rows.optJSONObject(i); if(row==null) continue;
                 String title=row.optString("title",row.optString("name",""));
