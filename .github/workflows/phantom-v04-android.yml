@@ -65,15 +65,35 @@ jobs:
           api-level: 35
           arch: x86_64
           profile: pixel_2
-          emulator-boot-timeout: 600
+          emulator-boot-timeout: 300
+          verbose: true
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
-            adb wait-for-device
-            until [ "$(adb shell getprop sys.boot_completed | tr -d '\\r')" = "1" ]; do sleep 5; done
-            adb install -r "$APK_PATH"
-            adb shell am start -W -n com.termux/.app.phantom.PhantomDashboardActivity
-            adb shell pidof com.termux
+            set -euo pipefail
+            export ANDROID_SERIAL="$(adb devices | awk '/^emulator-/{print $1; exit}')"
+            if [ -z "$ANDROID_SERIAL" ]; then
+              echo "::error::No emulator device appeared in adb devices."
+              adb devices -l
+              exit 1
+            fi
+            echo "Using emulator: $ANDROID_SERIAL"
+            timeout 90s adb -s "$ANDROID_SERIAL" wait-for-device
+            BOOT_DEADLINE=$((SECONDS + 240))
+            until [ "$(timeout 20s adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed | tr -d '\r\n')" = "1" ]; do
+              if [ "$SECONDS" -ge "$BOOT_DEADLINE" ]; then
+                echo "::error::Emulator did not report sys.boot_completed=1 within 240 seconds."
+                adb devices -l
+                timeout 20s adb -s "$ANDROID_SERIAL" shell getprop
+                exit 1
+              fi
+              sleep 5
+            done
+            echo "Emulator boot completed."
+            timeout 120s adb -s "$ANDROID_SERIAL" install -r "$APK_PATH"
+            timeout 120s adb -s "$ANDROID_SERIAL" shell am start -W -n com.termux/.app.phantom.PhantomDashboardActivity
+            timeout 30s adb -s "$ANDROID_SERIAL" shell pidof com.termux | grep -q .
+            echo "APK installed and app process is running on $ANDROID_SERIAL."
       - name: Upload installable debug APK
         uses: actions/upload-artifact@v4
         with:
