@@ -74,6 +74,7 @@ jobs:
           test "$installed" = "1"
           sdkmanager --list_installed | grep -F "system-images;android-35;default;x86_64"
       - name: Install and launch on Android 15 emulator
+        timeout-minutes: 20
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: 'yes'
