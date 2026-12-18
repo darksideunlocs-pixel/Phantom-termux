@@ -19,19 +19,33 @@ until [ "$(timeout 20s adb -s "$SERIAL" shell getprop sys.boot_completed | tr -d
 done
 echo "Android boot completed."
 
-# Some hosted emulator images boot with an empty resolver configuration even
-# when -dns-server was passed to the emulator. Repair the emulator's default
-# network DNS explicitly before exercising any provider.
-if adb -s "$SERIAL" root >/dev/null 2>&1; then
-  timeout 60s adb -s "$SERIAL" wait-for-device
-fi
+# The emulator can boot with Wi-Fi disabled or airplane mode enabled on
+# hosted runners. DNS properties alone cannot help until Android has a default
+# network, so enable connectivity and wait for a real validated network first.
+adb -s "$SERIAL" shell settings put global airplane_mode_on 0 || true
+adb -s "$SERIAL" shell cmd connectivity airplane-mode disable || true
+adb -s "$SERIAL" shell svc wifi enable || true
+adb -s "$SERIAL" shell settings put global wifi_on 1 || true
 adb -s "$SERIAL" shell settings put global private_dns_mode off || true
-adb -s "$SERIAL" shell setprop net.dns1 8.8.8.8 || true
-adb -s "$SERIAL" shell setprop net.dns2 1.1.1.1 || true
-adb -s "$SERIAL" shell ndc resolver setnetdns 100 default 8.8.8.8 1.1.1.1 || true
-echo "Emulator DNS servers: $(adb -s "$SERIAL" shell getprop net.dns1 | tr -d '\r') $(adb -s "$SERIAL" shell getprop net.dns2 | tr -d '\r')"
+NETWORK_DEADLINE=$((SECONDS + 120))
+DEFAULT_NETWORK=""
+while [ "$SECONDS" -lt "$NETWORK_DEADLINE" ]; do
+  CONNECTIVITY="$(timeout 20s adb -s "$SERIAL" shell dumpsys connectivity 2>/dev/null || true)"
+  DEFAULT_NETWORK="$(printf '%s' "$CONNECTIVITY" | grep -E 'Active default network:' | head -n 1 || true)"
+  if [ -n "$DEFAULT_NETWORK" ] && ! printf '%s' "$DEFAULT_NETWORK" | grep -Fq 'none'; then
+    break
+  fi
+  sleep 5
+done
+echo "Emulator default network: ${DEFAULT_NETWORK:-<not reported>}"
+if [ -z "$DEFAULT_NETWORK" ] || printf '%s' "$DEFAULT_NETWORK" | grep -Fq 'none'; then
+  echo "::error::Android emulator has no active default network after Wi-Fi/airplane-mode recovery."
+  timeout 30s adb -s "$SERIAL" shell dumpsys wifi || true
+  timeout 30s adb -s "$SERIAL" shell dumpsys connectivity || true
+  exit 1
+fi
 echo "Emulator connectivity snapshot:"
-timeout 30s adb -s "$SERIAL" shell dumpsys connectivity | grep -E 'Active default network|NetworkAgentInfo|LinkProperties' | head -n 40 || true
+timeout 30s adb -s "$SERIAL" shell dumpsys connectivity | grep -E 'Active default network|NetworkAgentInfo|LinkProperties' | head -n 60 || true
 
 : "${APK_PATH:?APK_PATH was not exported by the APK validation step}"
 test -s "$APK_PATH"
