@@ -27,6 +27,30 @@ while [ "$SECONDS" -lt "$LAUNCH_DEADLINE" ]; do
   RESUMED="$(timeout 20s adb -s "$SERIAL" shell dumpsys activity activities 2>/dev/null | grep -E 'mResumedActivity|topResumedActivity' | grep -F 'com.termux/.app.phantom.PhantomDashboardActivity' || true)"
   if [ -n "$PID" ] && [ -n "$RESUMED" ]; then
     echo "PASS: package com.termux is running (PID $PID); PhantomDashboardActivity is resumed."
+    adb -s "$SERIAL" logcat -c
+    timeout 60s adb -s "$SERIAL" shell am start -n com.termux/.app.phantom.PhantomProviderDiagnosticsActivity
+    DIAG_DEADLINE=$((SECONDS + 180))
+    DIAGNOSTIC=""
+    while [ "$SECONDS" -lt "$DIAG_DEADLINE" ]; do
+      DIAGNOSTIC="$(timeout 20s adb -s "$SERIAL" logcat -d -s PhantomProviders:I 2>/dev/null || true)"
+      if printf '%s' "$DIAGNOSTIC" | grep -Fq "PROVIDER_DIAGNOSTICS_COMPLETE"; then
+        break
+      fi
+      sleep 5
+    done
+    if ! printf '%s' "$DIAGNOSTIC" | grep -Fq "PROVIDER_DIAGNOSTICS_COMPLETE"; then
+      echo "::error::Live provider diagnostics did not finish within 180 seconds."
+      printf '%s\\n' "$DIAGNOSTIC"
+      exit 1
+    fi
+    printf '%s\\n' "$DIAGNOSTIC"
+    for PROVIDER in "DuckDuckGo" "Bing RSS" "Google News RSS" "GDELT" "Wikipedia" "OpenAlex" "Crossref" "Internet Archive" "arXiv" "PubMed"; do
+      if ! printf '%s' "$DIAGNOSTIC" | grep -Fq "$PROVIDER:"; then
+        echo "::error::No diagnostic result was logged for $PROVIDER."
+        exit 1
+      fi
+    done
+    echo "PASS: live request/parser checks executed for all ten built-in providers."
     exit 0
   fi
   sleep 5
