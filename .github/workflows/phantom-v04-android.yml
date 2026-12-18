@@ -5,6 +5,7 @@ on:
     branches:
       - 'phantom-reaper/v0.2-security-suite'
       - 'phantom-search/v0.4-search-quality'
+      - 'phantom-search/v0.5-tool-catalog'
     paths:
       - 'app/**'
       - 'gradle.properties'
@@ -43,8 +44,8 @@ jobs:
         env:
           TERMUX_PACKAGE_VARIANT: apt-android-7
           TERMUX_SPLIT_APKS_FOR_DEBUG_BUILDS: '0'
-          TERMUX_APP_VERSION_NAME: 0.4.0
-          TERMUX_APK_VERSION_TAG: phantom-reaper-nightmare-god-v0.4.0
+          TERMUX_APP_VERSION_NAME: 0.5.0
+          TERMUX_APK_VERSION_TAG: phantom-reaper-nightmare-god-v0.5.0
         run: |
           chmod +x ./gradlew
           ./gradlew --no-daemon clean assembleDebug testDebugUnitTest
@@ -69,12 +70,11 @@ jobs:
           verbose: true
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: |
-            bash -euo pipefail -c 'export ANDROID_SERIAL="$(adb devices | awk "/^emulator-/{print \\$1; exit}")"; test -n "$ANDROID_SERIAL" || { echo "::error::No emulator device appeared"; adb devices -l; exit 1; }; timeout 90s adb -s "$ANDROID_SERIAL" wait-for-device; BOOT_DEADLINE=$((SECONDS + 600)); until [ "$(timeout 20s adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed | tr -d "\\r\\n")" = "1" ]; do if [ "$SECONDS" -ge "$BOOT_DEADLINE" ]; then echo "::error::Emulator boot timeout"; adb devices -l; exit 1; fi; sleep 5; done; echo "Emulator boot completed"; timeout 360s adb -s "$ANDROID_SERIAL" install -r "$APK_PATH"; timeout 60s adb -s "$ANDROID_SERIAL" shell am start -n com.termux/.app.phantom.PhantomDashboardActivity; LAUNCH_DEADLINE=$((SECONDS + 180)); while [ "$SECONDS" -lt "$LAUNCH_DEADLINE" ]; do if timeout 30s adb -s "$ANDROID_SERIAL" shell pidof com.termux | grep -q . && timeout 30s adb -s "$ANDROID_SERIAL" shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | grep -Fq "com.termux/.app.phantom.PhantomDashboardActivity"; then echo "Dashboard is resumed in foreground"; exit 0; fi; sleep 5; done; echo "::error::Dashboard did not reach foreground"; adb -s "$ANDROID_SERIAL" shell pidof com.termux || true; timeout 30s adb -s "$ANDROID_SERIAL" shell dumpsys activity activities | tail -n 100 || true; timeout 30s adb -s "$ANDROID_SERIAL" logcat -d -t 400 || true; exit 1'
+          script: bash scripts/ci/emulator-smoke.sh
       - name: Upload installable debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: phantom-search-v0.4-android-debug
+          name: phantom-search-v0.5-android-debug
           path: |
             ${{ env.APK_PATH }}
             app/build/outputs/apk/debug/SHA256SUMS.txt
