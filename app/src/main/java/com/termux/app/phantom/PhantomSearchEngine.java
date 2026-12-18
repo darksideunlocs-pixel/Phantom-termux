@@ -120,7 +120,7 @@ public final class PhantomSearchEngine {
             checks.shutdownNow();
         }
         StringBuilder out = new StringBuilder();
-        for (String provider : PROVIDERS) out.append(reports.get(provider)).append('\\n');
+        for (String provider : PROVIDERS) out.append(reports.get(provider)).append(System.lineSeparator());
         return out.toString();
     }
 
