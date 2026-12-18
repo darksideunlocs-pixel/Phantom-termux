@@ -114,7 +114,7 @@ dependencies {
 task versionName { doLast { print android.defaultConfig.versionName } }
 
 def validateVersionName(String versionName) {
-    if (!java.util.regex.Pattern.matches("^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\\+([0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*))?\\$", versionName))
+    if (!(versionName ==~ /[0-9]+\.[0-9]+\.[0-9]+([+-][A-Za-z0-9.-]+)?/))
         throw new GradleException("Invalid semantic version: " + versionName)
 }
 
