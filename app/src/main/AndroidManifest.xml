@@ -52,6 +52,11 @@
             </intent-filter>
         </activity>
         <activity
+            android:name=".app.phantom.PhantomProviderDiagnosticsActivity"
+            android:exported="false"
+            android:label="PHANTOM PROVIDER DIAGNOSTICS"
+            android:theme="@style/Theme.TermuxApp.DayNight.DarkActionBar" />
+        <activity
             android:name=".app.phantom.PhantomToolCatalogActivity"
             android:exported="false"
             android:label="PHANTOM TOOL CATALOG"
