@@ -20,6 +20,7 @@ import java.util.concurrent.TimeUnit;
 public final class PhantomSearchProviderManager {
     private static final String PREFS = "phantom_custom_search_providers";
     private static final String HEALTH = "phantom_custom_search_health";
+    private static final int MAX_CUSTOM_PROVIDERS = 12;
     private PhantomSearchProviderManager() {}
 
     public static final class Provider {
@@ -50,6 +51,8 @@ public final class PhantomSearchProviderManager {
         if(!("json".equals(f)||"rss".equals(f))) throw new IllegalArgumentException("Format must be json or rss.");
         if(!validTemplate(t)) throw new IllegalArgumentException("Use a public HTTPS URL containing {query}; local/private hosts and credentials are blocked.");
         JSONArray rows=read(context);
+        if (rows.length() >= MAX_CUSTOM_PROVIDERS)
+            throw new IllegalArgumentException("You can configure up to " + MAX_CUSTOM_PROVIDERS + " custom providers.");
         for(int i=0;i<rows.length();i++) {
             if(n.equalsIgnoreCase(rows.optJSONObject(i).optString("name"))) throw new IllegalArgumentException("A provider with that name already exists.");
         }
