@@ -60,6 +60,12 @@ public final class PhantomSearchEngine {
                 markFailed(health, provider);
             }
         }
+        for (PhantomSearchResult row : PhantomSearchProviderManager.search(context, query)) {
+            if (!isHttp(row.url)) continue;
+            String key = canonicalUrl(row.url);
+            PhantomSearchResult previous = unique.get(key);
+            if (previous == null || score(row) > score(previous)) unique.put(key, row);
+        }
         pool.shutdownNow();
         List<PhantomSearchResult> results = new ArrayList<>(unique.values());
         results.sort(Comparator.comparingInt(PhantomSearchEngine::score).reversed());
