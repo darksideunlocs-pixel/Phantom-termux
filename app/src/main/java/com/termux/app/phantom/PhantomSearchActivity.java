@@ -1,6 +1,7 @@
 package com.termux.app.phantom;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ContentValues;
 import android.provider.MediaStore;
 import org.json.JSONArray;
@@ -17,10 +18,16 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.ArrayAdapter;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.widget.AdapterView;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -32,6 +39,10 @@ public class PhantomSearchActivity extends Activity {
     private TextView status;
     private EditText query;
     private EditText crawlUrl;
+    private EditText filterText;
+    private Spinner providerFilter;
+    private Spinner typeFilter;
+    private String resultMessage = "";
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -58,7 +69,42 @@ public class PhantomSearchActivity extends Activity {
 
         root.addView(button("Search all providers", v -> runSearch()), spaced());
         root.addView(button("Check provider health", v -> runHealthCheck()), spaced());
+        root.addView(button("Manage custom search providers", v -> showProviderManager()), spaced());
         root.addView(button("Export results as JSON", v -> exportResults(true)), spaced());
+        root.addView(button("Export results as CSV", v -> exportResults(false)), spaced());
+
+        TextView filterHeading = new TextView(this);
+        filterHeading.setText("RESULT FILTERS");
+        filterHeading.setTextColor(0xFF63D6C5);
+        filterHeading.setTextSize(14);
+        filterHeading.setPadding(0, dp(12), 0, dp(4));
+        root.addView(filterHeading);
+        filterText = new EditText(this);
+        filterText.setSingleLine(true);
+        filterText.setHint("Filter title, URL or snippet");
+        filterText.setTextColor(0xFFFFFFFF);
+        filterText.setHintTextColor(0xFF8793A4);
+        root.addView(filterText, matchWrap());
+        providerFilter = new Spinner(this);
+        typeFilter = new Spinner(this);
+        root.addView(providerFilter, matchWrap());
+        root.addView(typeFilter, matchWrap());
+        refreshProviderFilter();
+        ArrayAdapter<String> types = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item,
+                Arrays.asList("All result types", "Web", "Academic", "Archive"));
+        types.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        typeFilter.setAdapter(types);
+        AdapterView.OnItemSelectedListener filterListener = new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) { renderFilteredResults(); }
+            @Override public void onNothingSelected(AdapterView<?> parent) {}
+        };
+        providerFilter.setOnItemSelectedListener(filterListener);
+        typeFilter.setOnItemSelectedListener(filterListener);
+        filterText.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { renderFilteredResults(); }
+            @Override public void afterTextChanged(Editable e) {}
+        });
         root.addView(button("Export results as CSV", v -> exportResults(false)), spaced());
         TextView providers = new TextView(this);
         providers.setText("Providers: DuckDuckGo HTML • Bing RSS • Wikipedia API\nProvider failures are isolated; results are merged and de-duplicated.");
@@ -100,7 +146,7 @@ public class PhantomSearchActivity extends Activity {
     private void runSearch() {
         String text = query.getText().toString().trim();
         if (text.isEmpty()) { toast("Enter a search query."); return; }
-        status.setText("Searching DuckDuckGo, Bing RSS and Wikipedia…");
+        status.setText("Searching built-in and enabled custom providers in parallel…");
         resultList.removeAllViews();
         worker.execute(() -> {
             List<PhantomSearchResult> found = PhantomSearchEngine.search(this, text);
@@ -109,10 +155,10 @@ public class PhantomSearchActivity extends Activity {
     }
 
     private void runHealthCheck() {
-        status.setText("Checking six provider endpoints…");
+        status.setText("Checking built-in and custom provider endpoints…");
         worker.execute(() -> {
             String result = PhantomSearchEngine.checkProviders(this);
-            String summary = PhantomSearchEngine.healthReport(this);
+            String summary = PhantomSearchEngine.healthReport(this) + "\\nCustom providers:\\n" + PhantomSearchProviderManager.healthReport(this);
             runOnUiThread(() -> {
                 status.setText("Provider health check complete:\n" + result + "\nHealth / failover state:\n" + summary);
             });
@@ -136,16 +182,44 @@ public class PhantomSearchActivity extends Activity {
     private void showResults(List<PhantomSearchResult> found, String message) {
         currentResults.clear();
         currentResults.addAll(found);
-        resultList.removeAllViews();
-        status.setText(message);
-        if (found.isEmpty()) {
-            TextView empty = new TextView(this);
-            empty.setText("No results returned. A provider may be unavailable or rate-limited.");
-            empty.setTextColor(0xFFBAC4D3);
-            resultList.addView(empty);
-            return;
+        resultMessage = message;
+        refreshProviderFilter();
+        renderFilteredResults();
+    }
+
+    private void refreshProviderFilter() {
+        if (providerFilter == null) return;
+        List<String> names = new ArrayList<>();
+        names.add("All providers");
+        names.addAll(Arrays.asList("DuckDuckGo", "Bing RSS", "Wikipedia", "OpenAlex", "Crossref", "Internet Archive"));
+        for (PhantomSearchProviderManager.Provider p : PhantomSearchProviderManager.list(this)) {
+            if (!names.contains(p.name)) names.add(p.name);
         }
-        for (PhantomSearchResult item : found) {
+        String selected = providerFilter.getSelectedItem() == null ? "All providers" : providerFilter.getSelectedItem().toString();
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, names);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        providerFilter.setAdapter(adapter);
+        int index = names.indexOf(selected);
+        providerFilter.setSelection(index < 0 ? 0 : index);
+    }
+
+    private void renderFilteredResults() {
+        if (resultList == null) return;
+        resultList.removeAllViews();
+        String provider = providerFilter == null || providerFilter.getSelectedItem() == null ? "All providers" : providerFilter.getSelectedItem().toString();
+        String type = typeFilter == null || typeFilter.getSelectedItem() == null ? "All result types" : typeFilter.getSelectedItem().toString();
+        String term = filterText == null ? "" : filterText.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+        int shown = 0;
+        for (PhantomSearchResult item : currentResults) {
+            if (!"All providers".equals(provider) && !provider.equals(item.provider)) continue;
+            boolean academic = "OpenAlex".equals(item.provider) || "Crossref".equals(item.provider);
+            boolean archive = "Internet Archive".equals(item.provider);
+            if ("Academic".equals(type) && !academic) continue;
+            if ("Archive".equals(type) && !archive) continue;
+            if ("Web".equals(type) && (academic || archive)) continue;
+            String haystack = (item.title + " " + item.url + " " + item.snippet).toLowerCase(java.util.Locale.ROOT);
+            if (!term.isEmpty() && !haystack.contains(term)) continue;
+            shown++;
             LinearLayout card = new LinearLayout(this);
             card.setOrientation(LinearLayout.VERTICAL);
             card.setPadding(dp(10), dp(10), dp(10), dp(10));
@@ -160,15 +234,74 @@ public class PhantomSearchActivity extends Activity {
             title.setOnClickListener(v -> open(item.url));
             card.addView(title);
             TextView detail = new TextView(this);
-            detail.setText(item.provider + "  •  " + item.url + (item.snippet.isEmpty() ? "" : "\n" + item.snippet));
+            detail.setText(item.provider + "  •  " + item.url + (item.snippet.isEmpty() ? "" : "\\n" + item.snippet));
             detail.setTextColor(0xFFBAC4D3);
             detail.setTextSize(12);
             detail.setPadding(0, dp(5), 0, dp(8));
             card.addView(detail);
-            Button download = button("Download page / result", v -> download(item));
-            card.addView(download);
+            card.addView(button("Download page / result", v -> download(item)));
             resultList.addView(card, cardParams);
         }
+        status.setText((resultMessage.isEmpty() ? "Ready." : resultMessage) + " Showing " + shown + " of " + currentResults.size() + " results.");
+        if (shown == 0) {
+            TextView empty = new TextView(this);
+            empty.setText(currentResults.isEmpty() ? "No results yet. Run a search." : "No results match the current filters.");
+            empty.setTextColor(0xFFBAC4D3);
+            resultList.addView(empty);
+        }
+    }
+
+    private void showProviderManager() {
+        List<PhantomSearchProviderManager.Provider> providers = PhantomSearchProviderManager.list(this);
+        String[] options = new String[providers.size() + 1];
+        options[0] = "＋ Add a custom provider";
+        for (int i = 0; i < providers.size(); i++) {
+            PhantomSearchProviderManager.Provider p = providers.get(i);
+            options[i + 1] = p.name + (p.enabled ? "  • enabled" : "  • disabled") + "  • " + p.format.toUpperCase(java.util.Locale.ROOT);
+        }
+        new AlertDialog.Builder(this).setTitle("CUSTOM PROVIDER MANAGER")
+                .setItems(options, (dialog, which) -> {
+                    if (which == 0) { showAddProviderDialog(); return; }
+                    PhantomSearchProviderManager.Provider p = providers.get(which - 1);
+                    String[] actions = {p.enabled ? "Disable provider" : "Enable provider", "Remove provider"};
+                    new AlertDialog.Builder(this).setTitle(p.name).setItems(actions, (d, action) -> {
+                        if (action == 0) PhantomSearchProviderManager.setEnabled(this, p.name, !p.enabled);
+                        else PhantomSearchProviderManager.remove(this, p.name);
+                        refreshProviderFilter();
+                        toast("Provider settings updated.");
+                    }).show();
+                }).setNegativeButton("Close", null).show();
+    }
+
+    private void showAddProviderDialog() {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(18), dp(8), dp(18), dp(4));
+        EditText name = new EditText(this);
+        name.setSingleLine(true);
+        name.setHint("Provider name");
+        EditText template = new EditText(this);
+        template.setSingleLine(true);
+        template.setHint("https://search.example/api?q={query}");
+        EditText format = new EditText(this);
+        format.setSingleLine(true);
+        format.setHint("Format: json or rss (default json)");
+        form.addView(name, matchWrap());
+        form.addView(template, matchWrap());
+        form.addView(format, matchWrap());
+        new AlertDialog.Builder(this).setTitle("ADD CUSTOM SEARCH PROVIDER")
+                .setMessage("Use a public HTTPS endpoint with {query}. JSON must contain results/items with title, url and optional snippet. RSS feeds are also supported.")
+                .setView(form)
+                .setPositiveButton("Save provider", (d, w) -> {
+                    try {
+                        String f = format.getText().toString().trim();
+                        PhantomSearchProviderManager.add(this, name.getText().toString(), template.getText().toString(), f.isEmpty() ? "json" : f);
+                        refreshProviderFilter();
+                        toast("Custom provider added and enabled.");
+                    } catch (Exception e) {
+                        toast(e.getMessage() == null ? "Provider could not be saved." : e.getMessage());
+                    }
+                }).setNegativeButton("Cancel", null).show();
     }
 
     private void download(PhantomSearchResult item) {
