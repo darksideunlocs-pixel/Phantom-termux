@@ -31,7 +31,7 @@ last_probe_output=""
 while [ "$SECONDS" -lt "$INSTALL_SESSION_DEADLINE" ]; do
   if last_probe_output="$(timeout 30s adb -s "$SERIAL" shell pm install-create 2>&1)" \
       && [[ "$last_probe_output" == *"Success"* ]]; then
-    session_id="$(printf '%s' "$last_probe_output" | grep -oE '\\[[0-9]+\\]' | tr -d '[]' | head -n 1)"
+    session_id="$(printf '%s' "$last_probe_output" | grep -oE '\[[0-9]+\]' | tr -d '[]' | head -n 1)"
     if [ -n "$session_id" ]; then
       adb -s "$SERIAL" shell pm install-abandon "$session_id" >/dev/null 2>&1 || true
     fi
