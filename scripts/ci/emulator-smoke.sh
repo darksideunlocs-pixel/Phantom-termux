@@ -18,7 +18,20 @@ until [ "$(timeout 20s adb -s "$SERIAL" shell getprop sys.boot_completed | tr -d
   sleep 5
 done
 echo "Android boot completed."
+
+# Some hosted emulator images boot with an empty resolver configuration even
+# when -dns-server was passed to the emulator. Repair the emulator's default
+# network DNS explicitly before exercising any provider.
+if adb -s "$SERIAL" root >/dev/null 2>&1; then
+  timeout 60s adb -s "$SERIAL" wait-for-device
+fi
+adb -s "$SERIAL" shell settings put global private_dns_mode off || true
+adb -s "$SERIAL" shell setprop net.dns1 8.8.8.8 || true
+adb -s "$SERIAL" shell setprop net.dns2 1.1.1.1 || true
+adb -s "$SERIAL" shell ndc resolver setnetdns 100 default 8.8.8.8 1.1.1.1 || true
 echo "Emulator DNS servers: $(adb -s "$SERIAL" shell getprop net.dns1 | tr -d '\r') $(adb -s "$SERIAL" shell getprop net.dns2 | tr -d '\r')"
+echo "Emulator connectivity snapshot:"
+timeout 30s adb -s "$SERIAL" shell dumpsys connectivity | grep -E 'Active default network|NetworkAgentInfo|LinkProperties' | head -n 40 || true
 
 : "${APK_PATH:?APK_PATH was not exported by the APK validation step}"
 test -s "$APK_PATH"
