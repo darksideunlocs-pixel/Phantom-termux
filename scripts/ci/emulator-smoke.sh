@@ -21,7 +21,31 @@ echo "Android boot completed."
 
 : "${APK_PATH:?APK_PATH was not exported by the APK validation step}"
 test -s "$APK_PATH"
-timeout 360s adb -s "$SERIAL" install -r "$APK_PATH"
+
+# sys.boot_completed can become 1 before PackageManager is registered.
+# Wait for the package service and retry streamed installs on transient
+# framework startup failures (for example, "Can't find service: package").
+INSTALL_DEADLINE=$((SECONDS + 240))
+installed=false
+while [ "$SECONDS" -lt "$INSTALL_DEADLINE" ]; do
+  if timeout 20s adb -s "$SERIAL" shell cmd package list packages >/dev/null 2>&1; then
+    if timeout 90s adb -s "$SERIAL" install -r "$APK_PATH"; then
+      installed=true
+      break
+    fi
+  else
+    echo "PackageManager is not ready yet; waiting before retry."
+  fi
+  sleep 10
+done
+
+if [ "$installed" != true ]; then
+  echo "::error::Android PackageManager did not become ready and install the APK within 240 seconds."
+  timeout 30s adb -s "$SERIAL" shell service list || true
+  timeout 30s adb -s "$SERIAL" logcat -d -t 500 || true
+  exit 1
+fi
+
 adb -s "$SERIAL" shell input keyevent 82 || true
 timeout 60s adb -s "$SERIAL" shell am start -n com.termux/.app.phantom.PhantomDashboardActivity
 
