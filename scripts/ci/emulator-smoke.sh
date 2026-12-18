@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+
 SERIAL="${ANDROID_SERIAL:-emulator-5554}"
 export ANDROID_SERIAL="$SERIAL"
 echo "Using Android emulator: $SERIAL"
 adb devices -l
 timeout 90s adb -s "$SERIAL" wait-for-device
+
 BOOT_DEADLINE=$((SECONDS + 600))
 until [ "$(timeout 20s adb -s "$SERIAL" shell getprop sys.boot_completed | tr -d '\r\n')" = "1" ]; do
   if [ "$SECONDS" -ge "$BOOT_DEADLINE" ]; then
@@ -17,11 +19,66 @@ until [ "$(timeout 20s adb -s "$SERIAL" shell getprop sys.boot_completed | tr -d
 done
 echo "Android boot completed."
 echo "Emulator DNS servers: $(adb -s "$SERIAL" shell getprop net.dns1 | tr -d '\r') $(adb -s "$SERIAL" shell getprop net.dns2 | tr -d '\r')"
+
 : "${APK_PATH:?APK_PATH was not exported by the APK validation step}"
 test -s "$APK_PATH"
-timeout 360s adb -s "$SERIAL" install -r "$APK_PATH"
+
+# sys.boot_completed=1 and a registered package binder service do not prove
+# that PackageInstaller's storage dependencies are initialized. Exercise the
+# same install-session creation path as a real install, then abandon the probe.
+INSTALL_SESSION_DEADLINE=$((SECONDS + 300))
+storage_ready=false
+last_probe_output=""
+while [ "$SECONDS" -lt "$INSTALL_SESSION_DEADLINE" ]; do
+  if last_probe_output="$(timeout 30s adb -s "$SERIAL" shell pm install-create 2>&1)" \
+      && [[ "$last_probe_output" == *"Success"* ]]; then
+    session_id="$(printf '%s' "$last_probe_output" | grep -oE '\[[0-9]+\]' | tr -d '[]' | head -n 1)"
+    if [ -n "$session_id" ]; then
+      adb -s "$SERIAL" shell pm install-abandon "$session_id" >/dev/null 2>&1 || true
+    fi
+    storage_ready=true
+    break
+  fi
+  echo "PackageInstaller is not ready; retrying install-session probe: ${last_probe_output:-<no output>}"
+  sleep 5
+done
+
+if [ "$storage_ready" != true ]; then
+  echo "::error::PackageInstaller/storage services did not become ready within 300 seconds."
+  echo "Last install-session probe: ${last_probe_output:-<none>}"
+  timeout 30s adb -s "$SERIAL" shell service list || true
+  timeout 30s adb -s "$SERIAL" logcat -d -t 500 || true
+  exit 1
+fi
+echo "PackageInstaller and storage services are ready."
+
+# Retry real installs separately: a framework restart can still interrupt
+# the install after the readiness probe has succeeded.
+INSTALL_DEADLINE=$((SECONDS + 300))
+installed=false
+last_install_output=""
+while [ "$SECONDS" -lt "$INSTALL_DEADLINE" ]; do
+  if last_install_output="$(timeout 180s adb -s "$SERIAL" install -r "$APK_PATH" 2>&1)" \
+      && [[ "$last_install_output" == *"Success"* ]]; then
+    echo "$last_install_output"
+    installed=true
+    break
+  fi
+  echo "APK install attempt did not complete successfully: ${last_install_output:-<no output>}"
+  sleep 10
+done
+
+if [ "$installed" != true ]; then
+  echo "::error::APK installation did not succeed within 300 seconds after PackageInstaller became ready."
+  echo "Last adb install output: ${last_install_output:-<none>}"
+  timeout 30s adb -s "$SERIAL" shell service list || true
+  timeout 30s adb -s "$SERIAL" logcat -d -t 500 || true
+  exit 1
+fi
+
 adb -s "$SERIAL" shell input keyevent 82 || true
 timeout 60s adb -s "$SERIAL" shell am start -n com.termux/.app.phantom.PhantomDashboardActivity
+
 LAUNCH_DEADLINE=$((SECONDS + 180))
 while [ "$SECONDS" -lt "$LAUNCH_DEADLINE" ]; do
   PID="$(timeout 20s adb -s "$SERIAL" shell pidof com.termux 2>/dev/null | tr -d '\r' || true)"
@@ -41,10 +98,10 @@ while [ "$SECONDS" -lt "$LAUNCH_DEADLINE" ]; do
     done
     if ! printf '%s' "$DIAGNOSTIC" | grep -Fq "PROVIDER_DIAGNOSTICS_COMPLETE"; then
       echo "::error::Live provider diagnostics did not finish within 180 seconds."
-      printf '%s\\n' "$DIAGNOSTIC"
+      printf '%s\n' "$DIAGNOSTIC"
       exit 1
     fi
-    printf '%s\\n' "$DIAGNOSTIC"
+    printf '%s\n' "$DIAGNOSTIC"
     for PROVIDER in "DuckDuckGo" "Bing RSS" "Google News RSS" "GDELT" "Wikipedia" "OpenAlex" "Crossref" "Internet Archive" "arXiv" "PubMed"; do
       if ! printf '%s' "$DIAGNOSTIC" | grep -Fq "$PROVIDER: OK"; then
         echo "::error::Provider $PROVIDER did not return a successful, parsed result."
@@ -56,6 +113,7 @@ while [ "$SECONDS" -lt "$LAUNCH_DEADLINE" ]; do
   fi
   sleep 5
 done
+
 echo "::error::PhantomDashboardActivity did not reach the resumed foreground state."
 adb -s "$SERIAL" shell pidof com.termux || true
 timeout 30s adb -s "$SERIAL" shell dumpsys activity activities | tail -n 120 || true
