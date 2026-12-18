@@ -53,7 +53,7 @@ public final class PhantomSearchEngine {
                     if (!isHttp(row.url)) continue;
                     String key = canonicalUrl(row.url);
                     PhantomSearchResult previous = unique.get(key);
-                    if (previous == null || score(row) > score(previous)) unique.put(key, row);
+                    if (previous == null || relevanceScore(row, query) > relevanceScore(previous, query)) unique.put(key, row);
                 }
             } catch (Exception error) {
                 entry.getValue().cancel(true);
@@ -64,11 +64,16 @@ public final class PhantomSearchEngine {
             if (!isHttp(row.url)) continue;
             String key = canonicalUrl(row.url);
             PhantomSearchResult previous = unique.get(key);
-            if (previous == null || score(row) > score(previous)) unique.put(key, row);
+            if (previous == null || relevanceScore(row, query) > relevanceScore(previous, query)) unique.put(key, row);
         }
         pool.shutdownNow();
         List<PhantomSearchResult> results = new ArrayList<>(unique.values());
-        results.sort(Comparator.comparingInt(PhantomSearchEngine::score).reversed());
+        results.sort((a, b) -> {
+            int byRelevance = Integer.compare(relevanceScore(b, query), relevanceScore(a, query));
+            if (byRelevance != 0) return byRelevance;
+            int byProvider = a.provider.compareToIgnoreCase(b.provider);
+            return byProvider != 0 ? byProvider : a.title.compareToIgnoreCase(b.title);
+        });
         return results;
     }
 
@@ -251,17 +256,75 @@ public final class PhantomSearchEngine {
             }
         } finally { c.disconnect(); }
     }
-    private static int score(PhantomSearchResult r) {
-        int s=0;
-        if(r.title!=null && !r.title.isEmpty()) s+=3;
-        if(r.snippet!=null && !r.snippet.isEmpty()) s+=2;
-        if("OpenAlex".equals(r.provider)||"Crossref".equals(r.provider)) s+=1;
-        return s;
+    /** Query-aware deterministic ranking; title matches outweigh snippet-only matches. */
+    static int relevanceScore(PhantomSearchResult result, String query) {
+        if (result == null) return Integer.MIN_VALUE;
+        String title = result.title == null ? "" : result.title.toLowerCase(java.util.Locale.ROOT);
+        String snippet = result.snippet == null ? "" : result.snippet.toLowerCase(java.util.Locale.ROOT);
+        String normalizedQuery = query == null ? "" : query.trim().toLowerCase(java.util.Locale.ROOT);
+        int score = title.isEmpty() ? 0 : 3;
+        if (!normalizedQuery.isEmpty()) {
+            if (title.contains(normalizedQuery)) score += 14;
+            if (snippet.contains(normalizedQuery)) score += 5;
+            String[] terms = normalizedQuery.split("\\s+");
+            int titleHits = 0;
+            int snippetHits = 0;
+            for (String term : terms) {
+                if (term.length() < 2) continue;
+                if (title.contains(term)) titleHits++;
+                if (snippet.contains(term)) snippetHits++;
+            }
+            score += titleHits * 4 + snippetHits;
+            if (terms.length > 1 && titleHits == terms.length) score += 6;
+        }
+        if (result.snippet != null && !result.snippet.trim().isEmpty()) score += 1;
+        return score;
     }
-    private static String canonicalUrl(String value) {
-        String s=value.trim();
-        while(s.endsWith("/")) s=s.substring(0,s.length()-1);
-        return s.replaceFirst("(?i)^http://","https://");
+
+    /** Canonicalizes result URLs and removes common analytics-only query parameters. */
+    static String canonicalUrl(String value) {
+        if (value == null) return "";
+        try {
+            java.net.URI uri = new java.net.URI(value.trim()).normalize();
+            String scheme = uri.getScheme() == null ? "https" : uri.getScheme().toLowerCase(java.util.Locale.ROOT);
+            String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(java.util.Locale.ROOT);
+            if (host.isEmpty()) return value.trim();
+            int port = uri.getPort();
+            if (("https".equals(scheme) && port == 443) || ("http".equals(scheme) && port == 80)) port = -1;
+            String path = uri.getRawPath() == null ? "" : uri.getRawPath();
+            while (path.length() > 1 && path.endsWith("/")) path = path.substring(0, path.length() - 1);
+            List<String> kept = new ArrayList<>();
+            String rawQuery = uri.getRawQuery();
+            if (rawQuery != null && !rawQuery.isEmpty()) {
+                for (String pair : rawQuery.split("&")) {
+                    String key = pair.split("=", 2)[0];
+                    String decodedKey;
+                    try { decodedKey = java.net.URLDecoder.decode(key, "UTF-8").toLowerCase(java.util.Locale.ROOT); }
+                    catch (Exception ignored) { decodedKey = key.toLowerCase(java.util.Locale.ROOT); }
+                    if (decodedKey.startsWith("utm_") || "gclid".equals(decodedKey)
+                            || "fbclid".equals(decodedKey) || "msclkid".equals(decodedKey)
+                            || "mc_cid".equals(decodedKey) || "mc_eid".equals(decodedKey)
+                            || "ref".equals(decodedKey) || "source".equals(decodedKey)) continue;
+                    kept.add(pair);
+                }
+            }
+            java.util.Collections.sort(kept, String.CASE_INSENSITIVE_ORDER);
+            String query = kept.isEmpty() ? null : join(kept, "&");
+            return new java.net.URI(scheme, uri.getRawUserInfo(), host, port, path, query, null).toASCIIString();
+        } catch (Exception ignored) {
+            String fallback = value.trim();
+            int hash = fallback.indexOf('#');
+            return hash >= 0 ? fallback.substring(0, hash) : fallback;
+        }
+    }
+
+    private static String join(List<String> values, String separator) {
+        StringBuilder out = new StringBuilder();
+        for (String value : values) {
+            if (out.length() > 0) out.append(separator);
+            out.append(value);
+        }
+        return out.toString();
     }
     static boolean isHttp(String value) { return value!=null && (value.startsWith("https://")||value.startsWith("http://")); }
     static String enc(String value) throws Exception { return URLEncoder.encode(value,"UTF-8"); }
