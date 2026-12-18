@@ -1,8 +1,8 @@
 package com.termux.app.phantom;
 
 import android.net.Uri;
-import java.net.HttpURLConnection;
-import java.net.URL;
+import java.net.InetAddress;
+import java.net.URI;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -22,6 +22,7 @@ public final class PhantomSpider {
         Uri start = Uri.parse(startUrl);
         String host = start.getHost();
         if (!PhantomSearchEngine.isHttp(startUrl) || host == null) throw new IllegalArgumentException("Enter a valid http(s) URL.");
+        if (isPrivateHost(host)) throw new IllegalArgumentException("Private or local network targets are not crawled.");
         int limit = Math.max(1, Math.min(maxPages, 20));
         Set<String> visited = new HashSet<>();
         Set<String> denied = readRobots(start);
@@ -41,8 +42,9 @@ public final class PhantomSpider {
                     Math.min(220, PhantomSearchEngine.clean(PhantomSearchEngine.stripTags(html)).length())), "Spider"));
             Matcher matcher = LINK.matcher(html);
             while (matcher.find() && queue.size() < limit * 5) {
-                String candidate = Uri.parse(current).buildUpon().encodedPath(
-                    Uri.parse(current).getEncodedPath()).build().resolve(matcher.group(1)).toString();
+                String candidate;
+                try { candidate = URI.create(current).resolve(matcher.group(1)).toString(); }
+                catch (Exception invalidLink) { continue; }
                 Uri link = Uri.parse(candidate);
                 if (host.equalsIgnoreCase(link.getHost()) && PhantomSearchEngine.isHttp(candidate) && !visited.contains(candidate))
                     queue.add(candidate);
@@ -50,6 +52,16 @@ public final class PhantomSpider {
             try { Thread.sleep(350L); } catch (InterruptedException e) { Thread.currentThread().interrupt(); break; }
         }
         return pages;
+    }
+
+    private static boolean isPrivateHost(String host) {
+        try {
+            String lower = host.toLowerCase(Locale.ROOT);
+            if ("localhost".equals(lower) || lower.endsWith(".local")) return true;
+            InetAddress address = InetAddress.getByName(host);
+            return address.isAnyLocalAddress() || address.isLoopbackAddress() || address.isLinkLocalAddress()
+                || address.isSiteLocalAddress() || address.isMulticastAddress();
+        } catch (Exception e) { return true; }
     }
 
     private static Set<String> readRobots(Uri start) {
