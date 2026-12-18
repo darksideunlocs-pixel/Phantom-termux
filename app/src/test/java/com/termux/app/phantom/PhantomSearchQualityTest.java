@@ -1,5 +1,7 @@
 package com.termux.app.phantom;
 
+import android.content.Context;
+import org.robolectric.RuntimeEnvironment;
 import org.junit.Assert;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -86,6 +88,20 @@ public class PhantomSearchQualityTest {
                 "A generic landing page", "Provider B");
         Assert.assertTrue(PhantomSearchEngine.relevanceScore(relevant, "phantom search ranking")
                 > PhantomSearchEngine.relevanceScore(generic, "phantom search ranking"));
+    }
+
+    @Test
+    public void healthReportIncludesAllTenBuiltInProviders() {
+        Context context = RuntimeEnvironment.getApplication();
+        String report = PhantomSearchEngine.healthReport(context);
+        String[] providers = {
+            "DuckDuckGo", "Bing RSS", "Google News RSS", "GDELT", "Wikipedia",
+            "OpenAlex", "Crossref", "Internet Archive", "arXiv", "PubMed"
+        };
+        for (String provider : providers) {
+            Assert.assertTrue("Missing provider in health report: " + provider,
+                    report.contains(provider + ":"));
+        }
     }
 
 }
