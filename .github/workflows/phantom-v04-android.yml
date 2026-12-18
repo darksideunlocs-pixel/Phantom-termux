@@ -57,6 +57,20 @@ jobs:
           sha256sum "$APK" | tee app/build/outputs/apk/debug/SHA256SUMS.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -E "package:|sdkVersion:|targetSdkVersion:"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
+      - name: Preinstall Android 15 emulator image with retries
+        run: |
+          installed=0
+          for attempt in 1 2 3; do
+            echo "Installing Android 15 x86_64 system image (attempt $attempt/3)"
+            if sdkmanager --install "system-images;android-35;default;x86_64"; then
+              installed=1
+              break
+            fi
+            rm -rf "$ANDROID_HOME/.temp"/*
+            sleep $((attempt * 10))
+          done
+          test "$installed" = "1"
+          sdkmanager --list_installed | grep -F "system-images;android-35;default;x86_64"
       - name: Install and launch on Android 15 emulator
         uses: reactivecircus/android-emulator-runner@v2
         env:
@@ -66,7 +80,6 @@ jobs:
           arch: x86_64
           profile: pixel_2
           emulator-boot-timeout: 600
-          verbose: true
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash scripts/ci/emulator-smoke.sh
