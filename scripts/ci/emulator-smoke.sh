@@ -24,9 +24,18 @@ echo "Android boot completed."
 # network, so enable connectivity and wait for a real validated network first.
 adb -s "$SERIAL" shell settings put global airplane_mode_on 0 || true
 adb -s "$SERIAL" shell cmd connectivity airplane-mode disable || true
+# Hosted Android emulators can expose an AndroidWifi SSID without associating
+# it. Bring up the emulator's virtual cellular modem as a deterministic
+# fallback; this gives Android a default route through emulator NAT.
+adb -s "$SERIAL" emu gsm voice home || true
+adb -s "$SERIAL" emu gsm data home || true
+adb -s "$SERIAL" shell svc data enable || true
+adb -s "$SERIAL" shell settings put global mobile_data 1 || true
 adb -s "$SERIAL" shell svc wifi enable || true
 adb -s "$SERIAL" shell settings put global wifi_on 1 || true
 adb -s "$SERIAL" shell settings put global private_dns_mode off || true
+adb -s "$SERIAL" emu network speed full || true
+adb -s "$SERIAL" emu network delay none || true
 NETWORK_DEADLINE=$((SECONDS + 120))
 DEFAULT_NETWORK=""
 while [ "$SECONDS" -lt "$NETWORK_DEADLINE" ]; do
