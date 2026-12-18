@@ -62,6 +62,41 @@ public final class PhantomSearchProviderManager {
         save(context,rows);
     }
 
+    /** Replace a provider's name, HTTPS endpoint template, and response format atomically. */
+    public static synchronized void edit(Context context, String originalName, String name, String template, String format) {
+        String oldName=originalName==null?"":originalName.trim();
+        String n=name==null?"":name.trim();
+        String t=template==null?"":template.trim();
+        String f=format==null?"json":format.trim().toLowerCase(java.util.Locale.ROOT);
+        if(n.length()<2 || n.length()>40) throw new IllegalArgumentException("Provider name must be 2–40 characters.");
+        if(!("json".equals(f)||"rss".equals(f))) throw new IllegalArgumentException("Format must be json or rss.");
+        if(!validTemplate(t)) throw new IllegalArgumentException("Use a public HTTPS URL containing {query}; local/private hosts and credentials are blocked.");
+        JSONArray rows=read(context);
+        int target=-1;
+        for(int i=0;i<rows.length();i++) {
+            JSONObject item=rows.optJSONObject(i);
+            if(item==null) continue;
+            String current=item.optString("name","");
+            if(current.equals(oldName)) target=i;
+            else if(n.equalsIgnoreCase(current)) throw new IllegalArgumentException("A provider with that name already exists.");
+        }
+        if(target<0) throw new IllegalArgumentException("The provider no longer exists. Reopen the provider manager and try again.");
+        JSONObject replacement=new JSONObject();
+        try {
+            JSONObject previous=rows.getJSONObject(target);
+            replacement.put("name",n);
+            replacement.put("template",t);
+            replacement.put("format",f);
+            replacement.put("enabled",previous.optBoolean("enabled",true));
+            rows.put(target,replacement);
+        } catch(Exception e) { throw new IllegalArgumentException("Could not update provider settings."); }
+        save(context,rows);
+        if(!oldName.equals(n)) {
+            SharedPreferences health=context.getSharedPreferences(HEALTH,0);
+            health.edit().remove(oldName+".failures").remove(oldName+".last_ok").remove(oldName+".failed_at").apply();
+        }
+    }
+
     public static synchronized void setEnabled(Context context, String name, boolean enabled) {
         JSONArray rows=read(context);
         for(int i=0;i<rows.length();i++) {
