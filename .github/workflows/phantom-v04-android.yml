@@ -70,44 +70,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
-            set -euo pipefail
-            export ANDROID_SERIAL="$(adb devices | awk '/^emulator-/{print $1; exit}')"
-            if [ -z "$ANDROID_SERIAL" ]; then
-              echo "::error::No emulator device appeared in adb devices."
-              adb devices -l
-              exit 1
-            fi
-            echo "Using emulator: $ANDROID_SERIAL"
-            timeout 90s adb -s "$ANDROID_SERIAL" wait-for-device
-            BOOT_DEADLINE=$((SECONDS + 240))
-            until [ "$(timeout 20s adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed | tr -d '\r\n')" = "1" ]; do
-              if [ "$SECONDS" -ge "$BOOT_DEADLINE" ]; then
-                echo "::error::Emulator did not report sys.boot_completed=1 within 240 seconds."
-                adb devices -l
-                timeout 20s adb -s "$ANDROID_SERIAL" shell getprop
-                exit 1
-              fi
-              sleep 5
-            done
-            echo "Emulator boot completed."
-            timeout 360s adb -s "$ANDROID_SERIAL" install -r "$APK_PATH"
-            timeout 60s adb -s "$ANDROID_SERIAL" shell am start -n com.termux/.app.phantom.PhantomDashboardActivity
-            LAUNCH_DEADLINE=$((SECONDS + 180))
-            while [ "$SECONDS" -lt "$LAUNCH_DEADLINE" ]; do
-              if timeout 30s adb -s "$ANDROID_SERIAL" shell pidof com.termux | grep -q . &&
-                 timeout 30s adb -s "$ANDROID_SERIAL" shell dumpsys activity activities |
-                   grep -E 'mResumedActivity|topResumedActivity' |
-                   grep -Fq 'com.termux/.app.phantom.PhantomDashboardActivity'; then
-                echo "Dashboard activity is resumed and app process is running on $ANDROID_SERIAL."
-                exit 0
-              fi
-              sleep 5
-            done
-            echo "::error::Dashboard activity did not reach the resumed foreground state."
-            adb -s "$ANDROID_SERIAL" shell pidof com.termux || true
-            timeout 30s adb -s "$ANDROID_SERIAL" shell dumpsys activity activities | tail -n 100 || true
-            timeout 30s adb -s "$ANDROID_SERIAL" logcat -d -t 400 || true
-            exit 1
+            bash -euo pipefail -c 'export ANDROID_SERIAL="$(adb devices | awk "/^emulator-/{print \\$1; exit}")"; test -n "$ANDROID_SERIAL" || { echo "::error::No emulator device appeared"; adb devices -l; exit 1; }; timeout 90s adb -s "$ANDROID_SERIAL" wait-for-device; BOOT_DEADLINE=$((SECONDS + 600)); until [ "$(timeout 20s adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed | tr -d "\\r\\n")" = "1" ]; do if [ "$SECONDS" -ge "$BOOT_DEADLINE" ]; then echo "::error::Emulator boot timeout"; adb devices -l; exit 1; fi; sleep 5; done; echo "Emulator boot completed"; timeout 360s adb -s "$ANDROID_SERIAL" install -r "$APK_PATH"; timeout 60s adb -s "$ANDROID_SERIAL" shell am start -n com.termux/.app.phantom.PhantomDashboardActivity; LAUNCH_DEADLINE=$((SECONDS + 180)); while [ "$SECONDS" -lt "$LAUNCH_DEADLINE" ]; do if timeout 30s adb -s "$ANDROID_SERIAL" shell pidof com.termux | grep -q . && timeout 30s adb -s "$ANDROID_SERIAL" shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | grep -Fq "com.termux/.app.phantom.PhantomDashboardActivity"; then echo "Dashboard is resumed in foreground"; exit 0; fi; sleep 5; done; echo "::error::Dashboard did not reach foreground"; adb -s "$ANDROID_SERIAL" shell pidof com.termux || true; timeout 30s adb -s "$ANDROID_SERIAL" shell dumpsys activity activities | tail -n 100 || true; timeout 30s adb -s "$ANDROID_SERIAL" logcat -d -t 400 || true; exit 1'
       - name: Upload installable debug APK
         uses: actions/upload-artifact@v4
         with:
