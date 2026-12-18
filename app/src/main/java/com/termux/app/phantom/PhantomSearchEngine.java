@@ -329,17 +329,38 @@ public final class PhantomSearchEngine {
             if (event == XmlPullParser.START_TAG) {
                 String tag = parser.getName();
                 if ("PubmedArticle".equalsIgnoreCase(tag)) { title = ""; abstractText = ""; pmid = ""; inArticle = true; }
-                else if (inArticle && "ArticleTitle".equalsIgnoreCase(tag)) title = parser.nextText();
+                else if (inArticle && "ArticleTitle".equalsIgnoreCase(tag)) title = readElementText(parser);
                 else if (inArticle && "AbstractText".equalsIgnoreCase(tag)) {
-                    String part = parser.nextText();
+                    String part = readElementText(parser);
                     abstractText = abstractText.isEmpty() ? part : abstractText + " " + part;
-                } else if (inArticle && "PMID".equalsIgnoreCase(tag)) pmid = parser.nextText();
+                } else if (inArticle && "PMID".equalsIgnoreCase(tag)) pmid = readElementText(parser);
             } else if (event == XmlPullParser.END_TAG && "PubmedArticle".equalsIgnoreCase(parser.getName())) {
                 if (!pmid.isEmpty()) out.add(new PhantomSearchResult(clean(title), "https://pubmed.ncbi.nlm.nih.gov/" + pmid + "/", clean(abstractText), "PubMed"));
                 inArticle = false;
             }
         }
         return out;
+    }
+
+    /** Reads element text while tolerating nested inline markup in PubMed XML. */
+    private static String readElementText(XmlPullParser parser) throws Exception {
+        StringBuilder text = new StringBuilder();
+        int depth = 1;
+        while (depth > 0) {
+            int event = parser.next();
+            if (event == XmlPullParser.START_TAG) {
+                depth++;
+                text.append(' ');
+            } else if (event == XmlPullParser.END_TAG) {
+                depth--;
+                if (depth > 0) text.append(' ');
+            } else if (event == XmlPullParser.TEXT || event == XmlPullParser.CDSECT
+                    || event == XmlPullParser.ENTITY_REF) {
+                String part = parser.getText();
+                if (part != null) text.append(part);
+            }
+        }
+        return text.toString().replaceAll("\\s+", " ").trim();
     }
 
     static String get(String address,String accept) throws Exception {
