@@ -1,6 +1,12 @@
 package com.termux.app.phantom;
 
 import android.app.Activity;
+import android.content.ContentValues;
+import android.provider.MediaStore;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import android.app.DownloadManager;
 import android.content.Context;
 import android.net.Uri;
@@ -51,6 +57,8 @@ public class PhantomSearchActivity extends Activity {
         root.addView(query, matchWrap());
 
         root.addView(button("Search all providers", v -> runSearch()), spaced());
+        root.addView(button("Export results as JSON", v -> exportResults(true)), spaced());
+        root.addView(button("Export results as CSV", v -> exportResults(false)), spaced());
         TextView providers = new TextView(this);
         providers.setText("Providers: DuckDuckGo HTML • Bing RSS • Wikipedia API\nProvider failures are isolated; results are merged and de-duplicated.");
         providers.setTextColor(0xFF9EADC0);
@@ -165,6 +173,56 @@ public class PhantomSearchActivity extends Activity {
         } catch (Exception e) {
             toast("Could not queue download: " + (e.getMessage() == null ? "invalid URL" : e.getMessage()));
         }
+    }
+
+    private void exportResults(boolean jsonFormat) {
+        if (currentResults.isEmpty()) { toast("Run a search or crawl first."); return; }
+        worker.execute(() -> {
+            try {
+                String fileName = "phantom-search-" + System.currentTimeMillis() + (jsonFormat ? ".json" : ".csv");
+                String mime = jsonFormat ? "application/json" : "text/csv";
+                String body;
+                if (jsonFormat) {
+                    JSONArray rows = new JSONArray();
+                    for (PhantomSearchResult item : currentResults) {
+                        JSONObject row = new JSONObject();
+                        row.put("title", item.title);
+                        row.put("url", item.url);
+                        row.put("snippet", item.snippet);
+                        row.put("provider", item.provider);
+                        rows.put(row);
+                    }
+                    body = rows.toString(2);
+                } else {
+                    StringBuilder csv = new StringBuilder("title,url,snippet,provider\n");
+                    for (PhantomSearchResult item : currentResults) {
+                        csv.append(csvCell(item.title)).append(',')
+                            .append(csvCell(item.url)).append(',')
+                            .append(csvCell(item.snippet)).append(',')
+                            .append(csvCell(item.provider)).append('\n');
+                    }
+                    body = csv.toString();
+                }
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
+                values.put(MediaStore.Downloads.MIME_TYPE, mime);
+                values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/PhantomSearch");
+                Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                if (uri == null) throw new java.io.IOException("Android could not create the download file.");
+                try (OutputStream output = getContentResolver().openOutputStream(uri)) {
+                    if (output == null) throw new java.io.IOException("Could not open exported file.");
+                    output.write(body.getBytes(StandardCharsets.UTF_8));
+                }
+                runOnUiThread(() -> toast("Saved " + fileName + " to Downloads/PhantomSearch."));
+            } catch (Exception e) {
+                runOnUiThread(() -> toast("Export failed: " + (e.getMessage() == null ? "storage error" : e.getMessage())));
+            }
+        });
+    }
+
+    private String csvCell(String value) {
+        String safe = value == null ? "" : value.replace("\"", "\"\"");
+        return "\"" + safe + "\"";
     }
 
     private void open(String address) {
