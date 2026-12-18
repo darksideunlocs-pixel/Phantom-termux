@@ -105,7 +105,6 @@ public class PhantomSearchActivity extends Activity {
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) { renderFilteredResults(); }
             @Override public void afterTextChanged(Editable e) {}
         });
-        root.addView(button("Export results as CSV", v -> exportResults(false)), spaced());
         TextView providers = new TextView(this);
         providers.setText("Providers: DuckDuckGo HTML • Bing RSS • Wikipedia API\nProvider failures are isolated; results are merged and de-duplicated.");
         providers.setTextColor(0xFF9EADC0);
