@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "phantom-reaper-nightmare-god"
+version = "0.2.0"
+description = "Android-first defensive security toolkit and curated distro tool registry"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+phantom = "phantom_nightmare.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]

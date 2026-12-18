@@ -1,0 +1,191 @@
+[
+  {
+    "name": "nmap",
+    "category": "network-inventory",
+    "kali": "nmap",
+    "arch": "nmap",
+    "parrot": "nmap",
+    "purpose": "Network discovery and service inventory; use only on authorized scope.",
+    "binary": "nmap"
+  },
+  {
+    "name": "wireshark",
+    "category": "traffic-analysis",
+    "kali": "wireshark",
+    "arch": "wireshark-qt",
+    "parrot": "wireshark",
+    "purpose": "Packet capture and protocol analysis.",
+    "binary": "wireshark"
+  },
+  {
+    "name": "tcpdump",
+    "category": "traffic-analysis",
+    "kali": "tcpdump",
+    "arch": "tcpdump",
+    "parrot": "tcpdump",
+    "purpose": "Command-line packet capture.",
+    "binary": "tcpdump"
+  },
+  {
+    "name": "openssl",
+    "category": "cryptography",
+    "kali": "openssl",
+    "arch": "openssl",
+    "parrot": "openssl",
+    "purpose": "TLS inspection and cryptographic utilities.",
+    "binary": "openssl"
+  },
+  {
+    "name": "testssl.sh",
+    "category": "tls-audit",
+    "kali": "testssl.sh",
+    "arch": "testssl.sh",
+    "parrot": "testssl.sh",
+    "purpose": "TLS configuration assessment; only against authorized endpoints.",
+    "binary": "testssl"
+  },
+  {
+    "name": "nikto",
+    "category": "web-audit",
+    "kali": "nikto",
+    "arch": "nikto",
+    "parrot": "nikto",
+    "purpose": "Web server assessment; active requests require authorization.",
+    "binary": "nikto"
+  },
+  {
+    "name": "whatweb",
+    "category": "web-fingerprint",
+    "kali": "whatweb",
+    "arch": "whatweb",
+    "parrot": "whatweb",
+    "purpose": "Web technology fingerprinting.",
+    "binary": "whatweb"
+  },
+  {
+    "name": "gobuster",
+    "category": "web-enumeration",
+    "kali": "gobuster",
+    "arch": "gobuster",
+    "parrot": "gobuster",
+    "purpose": "Content enumeration; use only on explicitly authorized hosts.",
+    "binary": "gobuster"
+  },
+  {
+    "name": "sqlmap",
+    "category": "web-testing",
+    "kali": "sqlmap",
+    "arch": "sqlmap",
+    "parrot": "sqlmap",
+    "purpose": "SQL injection testing framework; do not use against third-party systems.",
+    "binary": "sqlmap"
+  },
+  {
+    "name": "metasploit-framework",
+    "category": "lab-validation",
+    "kali": "metasploit-framework",
+    "arch": "metasploit",
+    "parrot": "metasploit-framework",
+    "purpose": "Exploit validation in isolated, owned labs only.",
+    "binary": "msfconsole"
+  },
+  {
+    "name": "burpsuite",
+    "category": "web-proxy",
+    "kali": "burpsuite",
+    "arch": "burpsuite",
+    "parrot": "burpsuite",
+    "purpose": "Web application testing proxy.",
+    "binary": "burpsuite"
+  },
+  {
+    "name": "zap",
+    "category": "web-proxy",
+    "kali": "zaproxy",
+    "arch": "zaproxy",
+    "parrot": "zaproxy",
+    "purpose": "Web application security testing proxy.",
+    "binary": "zaproxy"
+  },
+  {
+    "name": "lynis",
+    "category": "host-audit",
+    "kali": "lynis",
+    "arch": "lynis",
+    "parrot": "lynis",
+    "purpose": "Local system hardening audit.",
+    "binary": "lynis"
+  },
+  {
+    "name": "chkrootkit",
+    "category": "host-audit",
+    "kali": "chkrootkit",
+    "arch": "chkrootkit",
+    "parrot": "chkrootkit",
+    "purpose": "Local rootkit indicator checks.",
+    "binary": "chkrootkit"
+  },
+  {
+    "name": "rkhunter",
+    "category": "host-audit",
+    "kali": "rkhunter",
+    "arch": "rkhunter",
+    "parrot": "rkhunter",
+    "purpose": "Local rootkit indicator checks.",
+    "binary": "rkhunter"
+  },
+  {
+    "name": "john",
+    "category": "password-audit",
+    "kali": "john",
+    "arch": "john",
+    "parrot": "john",
+    "purpose": "Offline password-strength auditing on hashes you are authorized to assess.",
+    "binary": "john"
+  },
+  {
+    "name": "hashcat",
+    "category": "password-audit",
+    "kali": "hashcat",
+    "arch": "hashcat",
+    "parrot": "hashcat",
+    "purpose": "Offline password auditing on authorized hash sets.",
+    "binary": "hashcat"
+  },
+  {
+    "name": "radare2",
+    "category": "reverse-engineering",
+    "kali": "radare2",
+    "arch": "radare2",
+    "parrot": "radare2",
+    "purpose": "Binary analysis and reverse engineering.",
+    "binary": "r2"
+  },
+  {
+    "name": "ghidra",
+    "category": "reverse-engineering",
+    "kali": "ghidra",
+    "arch": "ghidra",
+    "parrot": "ghidra",
+    "purpose": "Static reverse engineering.",
+    "binary": "ghidra"
+  },
+  {
+    "name": "semgrep",
+    "category": "source-audit",
+    "kali": "semgrep",
+    "arch": "semgrep",
+    "parrot": "semgrep",
+    "purpose": "Static source-code pattern analysis.",
+    "binary": "semgrep"
+  },
+  {
+    "name": "pip-audit",
+    "category": "dependency-audit",
+    "kali": "pip-audit",
+    "arch": "python-pip-audit",
+    "parrot": "pip-audit",
+    "purpose": "Audit Python dependencies against known vulnerability advisories.",
+    "binary": "pip-audit"
+  }
+]
