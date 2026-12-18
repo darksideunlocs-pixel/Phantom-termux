@@ -93,22 +93,34 @@ public final class PhantomSearchEngine {
         return report.toString();
     }
 
-    /** Exercise each real search endpoint and parser; connectivity-only pings are insufficient. */
+    /** Exercise each real endpoint/parser concurrently with a hard per-provider deadline. */
     public static String checkProviders(Context context) {
         SharedPreferences health = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        StringBuilder out = new StringBuilder();
-        for (String provider : PROVIDERS) {
-            try {
-                List<PhantomSearchResult> sample = providerTask(provider, "Android").call();
-                if (sample == null || sample.isEmpty()) throw new java.io.IOException("provider returned zero parsed results");
-                markHealthy(health, provider);
-                out.append(provider).append(": OK • ").append(sample.size()).append(" parsed results\n");
-            } catch (Exception e) {
-                markFailed(health, provider);
-                String reason = e.getMessage() == null ? "request or parsing failed" : e.getMessage();
-                out.append(provider).append(": unavailable • ").append(reason).append('\n');
+        ExecutorService checks = Executors.newFixedThreadPool(PROVIDERS.length);
+        Map<String, Future<List<PhantomSearchResult>>> jobs = new LinkedHashMap<>();
+        for (String provider : PROVIDERS) jobs.put(provider, checks.submit(providerTask(provider, "Android")));
+        Map<String, String> reports = new LinkedHashMap<>();
+        try {
+            for (String provider : PROVIDERS) {
+                Future<List<PhantomSearchResult>> job = jobs.get(provider);
+                try {
+                    List<PhantomSearchResult> sample = job.get(12, TimeUnit.SECONDS);
+                    if (sample == null || sample.isEmpty()) throw new java.io.IOException("provider returned zero parsed results");
+                    markHealthy(health, provider);
+                    reports.put(provider, provider + ": OK • " + sample.size() + " parsed results");
+                } catch (Exception e) {
+                    job.cancel(true);
+                    markFailed(health, provider);
+                    Throwable cause = e instanceof java.util.concurrent.ExecutionException && e.getCause() != null ? e.getCause() : e;
+                    String reason = cause.getMessage() == null ? cause.getClass().getSimpleName() : cause.getMessage();
+                    reports.put(provider, provider + ": unavailable • " + reason);
+                }
             }
+        } finally {
+            checks.shutdownNow();
         }
+        StringBuilder out = new StringBuilder();
+        for (String provider : PROVIDERS) out.append(reports.get(provider)).append('\\n');
         return out.toString();
     }
 
