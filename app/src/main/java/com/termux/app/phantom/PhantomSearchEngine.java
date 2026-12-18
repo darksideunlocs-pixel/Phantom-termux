@@ -93,26 +93,20 @@ public final class PhantomSearchEngine {
         return report.toString();
     }
 
-    /** Lightweight explicit provider checks; the same outcome updates failover state. */
+    /** Exercise each real search endpoint and parser; connectivity-only pings are insufficient. */
     public static String checkProviders(Context context) {
         SharedPreferences health = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        String[] urls = {
-            "https://html.duckduckgo.com/",
-            "https://www.bing.com/",
-            "https://en.wikipedia.org/w/api.php?action=query&format=json&meta=siteinfo",
-            "https://api.openalex.org/",
-            "https://api.crossref.org/works?rows=0",
-            "https://archive.org/advancedsearch.php?q=mediatype:texts&rows=0&output=json"
-        };
         StringBuilder out = new StringBuilder();
-        for (int i=0; i<PROVIDERS.length; i++) {
+        for (String provider : PROVIDERS) {
             try {
-                get(urls[i], "application/json,text/html,*/*");
-                markHealthy(health, PROVIDERS[i]);
-                out.append(PROVIDERS[i]).append(": OK\n");
+                List<PhantomSearchResult> sample = providerTask(provider, "phantom search test").call();
+                if (sample == null) throw new java.io.IOException("provider returned no response");
+                markHealthy(health, provider);
+                out.append(provider).append(": OK • ").append(sample.size()).append(" parsed results\\n");
             } catch (Exception e) {
-                markFailed(health, PROVIDERS[i]);
-                out.append(PROVIDERS[i]).append(": unavailable (").append(e.getMessage()).append(")\n");
+                markFailed(health, provider);
+                String reason = e.getMessage() == null ? "request or parsing failed" : e.getMessage();
+                out.append(provider).append(": unavailable • ").append(reason).append('\\n');
             }
         }
         return out.toString();
@@ -244,7 +238,7 @@ public final class PhantomSearchEngine {
         HttpURLConnection c=(HttpURLConnection)new URL(address).openConnection();
         c.setRequestMethod("GET"); c.setConnectTimeout(TIMEOUT_MS); c.setReadTimeout(TIMEOUT_MS);
         c.setInstanceFollowRedirects(true);
-        c.setRequestProperty("User-Agent","PhantomSearch/0.2 (Android; public-web-search)");
+        c.setRequestProperty("User-Agent","PhantomSearch/0.3 (Android; public-web-search)");
         c.setRequestProperty("Accept",accept);
         try {
             int code=c.getResponseCode();
