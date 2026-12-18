@@ -99,7 +99,7 @@ public class PhantomDashboardActivity extends FragmentActivity {
         divider.setPadding(0, dp(28), 0, dp(8));
         page.addView(divider, matchWrap());
 
-        page.addView(actionButton("Open Termux terminal", v ->
+        page.addView(actionButton("Launch Phantom Search v0.2", v ->\n                startActivity(new Intent(this, PhantomSearchActivity.class))), spaced());\n\n        page.addView(actionButton("Open Termux terminal", v ->
                 startActivity(new Intent(this, com.termux.app.TermuxActivity.class))), spaced());
 
         status = new TextView(this);
