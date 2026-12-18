@@ -106,7 +106,7 @@ public class PhantomSearchActivity extends Activity {
             @Override public void afterTextChanged(Editable e) {}
         });
         TextView providers = new TextView(this);
-        providers.setText("Providers: DuckDuckGo HTML • Bing RSS • Wikipedia API\nProvider failures are isolated; results are merged and de-duplicated.");
+        providers.setText("Built-in: DuckDuckGo • Bing RSS • Wikipedia • OpenAlex • Crossref • Internet Archive\nCustom JSON/RSS providers • health checks • parallel merge • URL de-duplication.");
         providers.setTextColor(0xFF9EADC0);
         providers.setTextSize(12);
         providers.setPadding(0, dp(8), 0, dp(14));
@@ -158,7 +158,7 @@ public class PhantomSearchActivity extends Activity {
         worker.execute(() -> {
             String result = PhantomSearchEngine.checkProviders(this);
             String customChecks = PhantomSearchProviderManager.checkProviders(this);
-            String summary = PhantomSearchEngine.healthReport(this) + "\\nCustom providers:\\n" + PhantomSearchProviderManager.healthReport(this);
+            String summary = PhantomSearchEngine.healthReport(this) + "\nCustom providers:\n" + PhantomSearchProviderManager.healthReport(this);
             runOnUiThread(() -> {
                 status.setText("Provider health check complete:\n" + result + "\nHealth / failover state:\n" + summary);
             });
@@ -234,7 +234,7 @@ public class PhantomSearchActivity extends Activity {
             title.setOnClickListener(v -> open(item.url));
             card.addView(title);
             TextView detail = new TextView(this);
-            detail.setText(item.provider + "  •  " + item.url + (item.snippet.isEmpty() ? "" : "\\n" + item.snippet));
+            detail.setText(item.provider + "  •  " + item.url + (item.snippet.isEmpty() ? "" : "\n" + item.snippet));
             detail.setTextColor(0xFFBAC4D3);
             detail.setTextSize(12);
             detail.setPadding(0, dp(5), 0, dp(8));
