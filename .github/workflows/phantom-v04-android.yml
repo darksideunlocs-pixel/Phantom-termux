@@ -1,10 +1,11 @@
-name: PHANTOM SEARCH v0.4 Android
+name: PHANTOM SEARCH v0.5 Android
 
 on:
   push:
     branches:
       - 'phantom-reaper/v0.2-security-suite'
       - 'phantom-search/v0.4-search-quality'
+      - 'phantom-search/v0.5-tool-catalog'
     paths:
       - 'app/**'
       - 'scripts/ci/**'
@@ -44,8 +45,8 @@ jobs:
         env:
           TERMUX_PACKAGE_VARIANT: apt-android-7
           TERMUX_SPLIT_APKS_FOR_DEBUG_BUILDS: '0'
-          TERMUX_APP_VERSION_NAME: 0.4.0
-          TERMUX_APK_VERSION_TAG: phantom-reaper-nightmare-god-v0.4.0
+          TERMUX_APP_VERSION_NAME: 0.5.0
+          TERMUX_APK_VERSION_TAG: phantom-reaper-nightmare-god-v0.5.0
         run: |
           chmod +x ./gradlew
           ./gradlew --no-daemon clean assembleDebug testDebugUnitTest
@@ -82,12 +83,12 @@ jobs:
           profile: pixel_2
           emulator-boot-timeout: 600
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -dns-server 8.8.8.8,1.1.1.1 -netdelay none -netspeed full
           script: bash scripts/ci/emulator-smoke.sh
       - name: Upload installable debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: phantom-search-v0.4-android-debug
+          name: phantom-search-v0.5-android-debug
           path: |
             ${{ env.APK_PATH }}
             app/build/outputs/apk/debug/SHA256SUMS.txt

@@ -46,7 +46,7 @@ public class PhantomSearchActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        setTitle("PHANTOM SEARCH v0.3");
+        setTitle("PHANTOM SEARCH v0.5");
         int pad = dp(16);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -191,7 +191,7 @@ public class PhantomSearchActivity extends Activity {
         if (providerFilter == null) return;
         List<String> names = new ArrayList<>();
         names.add("All providers");
-        names.addAll(Arrays.asList("DuckDuckGo", "Bing RSS", "Wikipedia", "OpenAlex", "Crossref", "Internet Archive"));
+        names.addAll(Arrays.asList("DuckDuckGo", "Bing RSS", "Google News RSS", "GDELT", "Wikipedia", "OpenAlex", "Crossref", "Internet Archive", "arXiv", "PubMed"));
         for (PhantomSearchProviderManager.Provider p : PhantomSearchProviderManager.list(this)) {
             if (!names.contains(p.name)) names.add(p.name);
         }
@@ -212,7 +212,7 @@ public class PhantomSearchActivity extends Activity {
         int shown = 0;
         for (PhantomSearchResult item : currentResults) {
             if (!"All providers".equals(provider) && !provider.equals(item.provider)) continue;
-            boolean academic = "OpenAlex".equals(item.provider) || "Crossref".equals(item.provider);
+            boolean academic = "OpenAlex".equals(item.provider) || "Crossref".equals(item.provider) || "arXiv".equals(item.provider) || "PubMed".equals(item.provider);
             boolean archive = "Internet Archive".equals(item.provider);
             if ("Academic".equals(type) && !academic) continue;
             if ("Archive".equals(type) && !archive) continue;

@@ -99,8 +99,8 @@ public final class PhantomSearchEngine {
         StringBuilder out = new StringBuilder();
         for (String provider : PROVIDERS) {
             try {
-                List<PhantomSearchResult> sample = providerTask(provider, "phantom search test").call();
-                if (sample == null) throw new java.io.IOException("provider returned no response");
+                List<PhantomSearchResult> sample = providerTask(provider, "Android").call();
+                if (sample == null || sample.isEmpty()) throw new java.io.IOException("provider returned zero parsed results");
                 markHealthy(health, provider);
                 out.append(provider).append(": OK • ").append(sample.size()).append(" parsed results\n");
             } catch (Exception e) {
