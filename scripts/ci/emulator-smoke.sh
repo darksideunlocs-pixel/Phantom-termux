@@ -62,7 +62,7 @@ test -s "$APK_PATH"
 # sys.boot_completed=1 and a registered package binder service do not prove
 # that PackageInstaller's storage dependencies are initialized. Exercise the
 # same install-session creation path as a real install, then abandon the probe.
-INSTALL_SESSION_DEADLINE=$((SECONDS + 300))
+INSTALL_SESSION_DEADLINE=$((SECONDS + 240))
 storage_ready=false
 last_probe_output=""
 while [ "$SECONDS" -lt "$INSTALL_SESSION_DEADLINE" ]; do
@@ -94,7 +94,7 @@ INSTALL_DEADLINE=$((SECONDS + 300))
 installed=false
 last_install_output=""
 while [ "$SECONDS" -lt "$INSTALL_DEADLINE" ]; do
-  if last_install_output="$(timeout 180s adb -s "$SERIAL" install -r "$APK_PATH" 2>&1)" \
+  if last_install_output="$(timeout 45s adb -s "$SERIAL" install -r "$APK_PATH" 2>&1)" \
       && [[ "$last_install_output" == *"Success"* ]]; then
     echo "$last_install_output"
     installed=true
@@ -123,7 +123,7 @@ while [ "$SECONDS" -lt "$LAUNCH_DEADLINE" ]; do
     echo "PASS: package com.termux is running (PID $PID); PhantomDashboardActivity is resumed."
     adb -s "$SERIAL" logcat -c
     timeout 60s adb -s "$SERIAL" shell am start -n com.termux/.app.phantom.PhantomProviderDiagnosticsActivity
-    DIAG_DEADLINE=$((SECONDS + 180))
+    DIAG_DEADLINE=$((SECONDS + 240))
     DIAGNOSTIC=""
     while [ "$SECONDS" -lt "$DIAG_DEADLINE" ]; do
       DIAGNOSTIC="$(timeout 20s adb -s "$SERIAL" logcat -d -s PhantomProviders:I 2>/dev/null || true)"
