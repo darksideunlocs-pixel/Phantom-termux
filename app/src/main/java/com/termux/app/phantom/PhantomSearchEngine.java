@@ -106,7 +106,7 @@ public final class PhantomSearchEngine {
             } catch (Exception e) {
                 markFailed(health, provider);
                 String reason = e.getMessage() == null ? "request or parsing failed" : e.getMessage();
-                out.append(provider).append(": unavailable • ").append(reason).append('\\n');
+                out.append(provider).append(": unavailable • ").append(reason).append('\n');
             }
         }
         return out.toString();
