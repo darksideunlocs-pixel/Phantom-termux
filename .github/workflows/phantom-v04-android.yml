@@ -1,9 +1,10 @@
-name: PHANTOM SEARCH v0.3 Android
+name: PHANTOM SEARCH v0.4 Android
 
 on:
   push:
     branches:
       - 'phantom-reaper/v0.2-security-suite'
+      - 'phantom-search/v0.4-search-quality'
     paths:
       - 'app/**'
       - 'gradle.properties'
@@ -76,7 +77,7 @@ jobs:
       - name: Upload installable debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: phantom-search-v0.3-android-debug
+          name: phantom-search-v0.4-android-debug
           path: |
             ${{ env.APK_PATH }}
             app/build/outputs/apk/debug/SHA256SUMS.txt
