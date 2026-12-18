@@ -193,7 +193,8 @@ public final class PhantomToolCatalogActivity extends Activity {
                     && !("Windows".equals(category) && t.platforms.contains("Windows"))
                     && !("Linux".equals(category) && t.platforms.contains("Linux"))
                     && !("GSM".equals(category) && t.category.contains("GSM"))
-                    && !("Account".equals(category) && t.category.contains("account"))\n                    && !("Cross-platform".equals(category) && t.category.contains("Cross-platform"))) continue;
+                    && !("Account".equals(category) && t.category.contains("account"))
+                    && !("Cross-platform".equals(category) && t.category.contains("Cross-platform"))) continue;
             }
             if(!t.matches(q)) continue;
             count++;
