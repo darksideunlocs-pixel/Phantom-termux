@@ -1,5 +1,7 @@
 package com.termux.app.phantom;
 
+import android.content.Context;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -12,47 +14,134 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
-/** Multi-provider search using public endpoints; no API key is embedded. */
+/** Parallel public search adapters with persistent health/circuit-breaker state. */
 public final class PhantomSearchEngine {
-    private static final int TIMEOUT_MS = 9000;
+    private static final int TIMEOUT_MS = 7000;
+    private static final long COOLDOWN_MS = 60_000L;
+    private static final String PREFS = "phantom_search_provider_health";
+    private static final String[] PROVIDERS = {
+        "DuckDuckGo", "Bing RSS", "Wikipedia", "OpenAlex", "Crossref", "Internet Archive"
+    };
     private PhantomSearchEngine() {}
 
-    public static List<PhantomSearchResult> search(String query) {
-        Map<String, PhantomSearchResult> merged = new LinkedHashMap<>();
-        ExecutorService pool = Executors.newFixedThreadPool(3);
-        try {
-            List<Future<List<PhantomSearchResult>>> tasks = new ArrayList<>();
-            tasks.add(pool.submit(() -> duckDuckGo(query)));
-            tasks.add(pool.submit(() -> wikipedia(query)));
-            tasks.add(pool.submit(() -> bingRss(query)));
-            for (Future<List<PhantomSearchResult>> task : tasks) {
-                try {
-                    for (PhantomSearchResult item : task.get(11, TimeUnit.SECONDS))
-                        if (isHttp(item.url)) merged.putIfAbsent(item.url, item);
-                } catch (Exception ignored) { task.cancel(true); }
+    public static List<PhantomSearchResult> search(Context context, String query) {
+        final SharedPreferences health = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        ExecutorService pool = Executors.newFixedThreadPool(PROVIDERS.length);
+        Map<String, Future<List<PhantomSearchResult>>> jobs = new LinkedHashMap<>();
+        for (String provider : PROVIDERS) {
+            if (isCoolingDown(health, provider)) continue;
+            jobs.put(provider, pool.submit(providerTask(provider, query)));
+        }
+        Map<String, PhantomSearchResult> unique = new LinkedHashMap<>();
+        for (Map.Entry<String, Future<List<PhantomSearchResult>>> entry : jobs.entrySet()) {
+            String provider = entry.getKey();
+            try {
+                List<PhantomSearchResult> rows = entry.getValue().get(10, TimeUnit.SECONDS);
+                if (rows == null) throw new IllegalStateException("empty provider response");
+                markHealthy(health, provider);
+                for (PhantomSearchResult row : rows) {
+                    if (!isHttp(row.url)) continue;
+                    String key = canonicalUrl(row.url);
+                    PhantomSearchResult previous = unique.get(key);
+                    if (previous == null || score(row) > score(previous)) unique.put(key, row);
+                }
+            } catch (Exception error) {
+                entry.getValue().cancel(true);
+                markFailed(health, provider);
             }
-        } finally { pool.shutdownNow(); }
-        return new ArrayList<>(merged.values());
+        }
+        pool.shutdownNow();
+        List<PhantomSearchResult> results = new ArrayList<>(unique.values());
+        results.sort(Comparator.comparingInt(PhantomSearchEngine::score).reversed());
+        return results;
+    }
+
+    public static String healthReport(Context context) {
+        SharedPreferences p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        StringBuilder report = new StringBuilder();
+        for (String name : PROVIDERS) {
+            int failures = p.getInt(name + ".failures", 0);
+            long lastOk = p.getLong(name + ".last_ok", 0L);
+            boolean cooling = isCoolingDown(p, name);
+            report.append(name).append(": ");
+            report.append(cooling ? "cooling down" : failures == 0 ? "not yet tested" : "available / retrying");
+            if (lastOk > 0) report.append(" • last success ").append((System.currentTimeMillis()-lastOk)/1000).append("s ago");
+            if (failures > 0) report.append(" • failures ").append(failures);
+            report.append('\n');
+        }
+        return report.toString();
+    }
+
+    /** Lightweight explicit provider checks; the same outcome updates failover state. */
+    public static String checkProviders(Context context) {
+        SharedPreferences health = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String[] urls = {
+            "https://html.duckduckgo.com/",
+            "https://www.bing.com/",
+            "https://en.wikipedia.org/w/api.php?action=query&format=json&meta=siteinfo",
+            "https://api.openalex.org/",
+            "https://api.crossref.org/works?rows=0",
+            "https://archive.org/advancedsearch.php?q=mediatype:texts&rows=0&output=json"
+        };
+        StringBuilder out = new StringBuilder();
+        for (int i=0; i<PROVIDERS.length; i++) {
+            try {
+                get(urls[i], "application/json,text/html,*/*");
+                markHealthy(health, PROVIDERS[i]);
+                out.append(PROVIDERS[i]).append(": OK\n");
+            } catch (Exception e) {
+                markFailed(health, PROVIDERS[i]);
+                out.append(PROVIDERS[i]).append(": unavailable (").append(e.getMessage()).append(")\n");
+            }
+        }
+        return out.toString();
+    }
+
+    private static Callable<List<PhantomSearchResult>> providerTask(String name, String q) {
+        return () -> {
+            switch (name) {
+                case "DuckDuckGo": return duckDuckGo(q);
+                case "Bing RSS": return bingRss(q);
+                case "Wikipedia": return wikipedia(q);
+                case "OpenAlex": return openAlex(q);
+                case "Crossref": return crossref(q);
+                case "Internet Archive": return internetArchive(q);
+                default: return new ArrayList<>();
+            }
+        };
+    }
+
+    private static boolean isCoolingDown(SharedPreferences p, String name) {
+        int failures = p.getInt(name + ".failures", 0);
+        long failedAt = p.getLong(name + ".failed_at", 0L);
+        return failures >= 3 && System.currentTimeMillis() - failedAt < COOLDOWN_MS;
+    }
+    private static void markHealthy(SharedPreferences p, String name) {
+        p.edit().putInt(name + ".failures", 0).putLong(name + ".last_ok", System.currentTimeMillis()).apply();
+    }
+    private static void markFailed(SharedPreferences p, String name) {
+        p.edit().putInt(name + ".failures", p.getInt(name + ".failures", 0)+1)
+            .putLong(name + ".failed_at", System.currentTimeMillis()).apply();
     }
 
     private static List<PhantomSearchResult> duckDuckGo(String query) throws Exception {
         String html = get("https://html.duckduckgo.com/html/?q=" + enc(query), "text/html");
         List<PhantomSearchResult> out = new ArrayList<>();
         java.util.regex.Matcher m = java.util.regex.Pattern.compile(
-            "(?is)<a[^>]+class=[\"'][^\"']*result__a[^\"']*[\"'][^>]+href=[\"']([^\"']+)[\"'][^>]*>(.*?)</a>")
-            .matcher(html);
+            "(?is)<a[^>]+class=[\\\"'][^\\\"']*result__a[^\\\"']*[\\\"'][^>]+href=[\\\"']([^\\\"']+)[\\\"'][^>]*>(.*?)</a>").matcher(html);
         while (m.find() && out.size() < 12) {
             String url = decodeRedirect(stripTags(m.group(1)));
-            String title = clean(stripTags(m.group(2)));
-            if (isHttp(url)) out.add(new PhantomSearchResult(title, url, "", "DuckDuckGo"));
+            if (isHttp(url)) out.add(new PhantomSearchResult(clean(stripTags(m.group(2))), url, "", "DuckDuckGo"));
         }
         return out;
     }
@@ -62,11 +151,11 @@ public final class PhantomSearchEngine {
         JSONObject root = new JSONObject(get(endpoint, "application/json"));
         JSONArray rows = root.getJSONObject("query").getJSONArray("search");
         List<PhantomSearchResult> out = new ArrayList<>();
-        for (int i = 0; i < rows.length() && i < 8; i++) {
+        for (int i=0; i<rows.length() && i<8; i++) {
             JSONObject row = rows.getJSONObject(i);
             String title = row.optString("title", "");
-            String url = "https://en.wikipedia.org/wiki/" + Uri.encode(title).replace("%20", "_");
-            out.add(new PhantomSearchResult(title, url, clean(row.optString("snippet", "")), "Wikipedia"));
+            out.add(new PhantomSearchResult(title, "https://en.wikipedia.org/wiki/" + Uri.encode(title).replace("%20","_"),
+                clean(row.optString("snippet","")), "Wikipedia"));
         }
         return out;
     }
@@ -76,57 +165,107 @@ public final class PhantomSearchEngine {
         XmlPullParser parser = XmlPullParserFactory.newInstance().newPullParser();
         parser.setInput(new java.io.StringReader(xml));
         List<PhantomSearchResult> out = new ArrayList<>();
-        String title = "", link = "", description = "";
+        String title="", link="", description="";
         int event;
-        while ((event = parser.next()) != XmlPullParser.END_DOCUMENT && out.size() < 12) {
-            if (event == XmlPullParser.START_TAG) {
-                String tag = parser.getName();
-                if ("item".equalsIgnoreCase(tag)) { title = ""; link = ""; description = ""; }
-                else if ("title".equalsIgnoreCase(tag)) title = parser.nextText();
-                else if ("link".equalsIgnoreCase(tag)) link = parser.nextText();
-                else if ("description".equalsIgnoreCase(tag)) description = parser.nextText();
-            } else if (event == XmlPullParser.END_TAG && "item".equalsIgnoreCase(parser.getName()) && isHttp(link)) {
-                out.add(new PhantomSearchResult(clean(title), link, clean(stripTags(description)), "Bing RSS"));
+        while ((event=parser.next()) != XmlPullParser.END_DOCUMENT && out.size()<12) {
+            if (event==XmlPullParser.START_TAG) {
+                String tag=parser.getName();
+                if ("item".equalsIgnoreCase(tag)) { title=""; link=""; description=""; }
+                else if ("title".equalsIgnoreCase(tag)) title=parser.nextText();
+                else if ("link".equalsIgnoreCase(tag)) link=parser.nextText();
+                else if ("description".equalsIgnoreCase(tag)) description=parser.nextText();
+            } else if (event==XmlPullParser.END_TAG && "item".equalsIgnoreCase(parser.getName()) && isHttp(link)) {
+                out.add(new PhantomSearchResult(clean(title),link,clean(stripTags(description)),"Bing RSS"));
             }
         }
         return out;
     }
 
-    static String get(String address, String accept) throws Exception {
-        HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
-        connection.setRequestMethod("GET");
-        connection.setConnectTimeout(TIMEOUT_MS);
-        connection.setReadTimeout(TIMEOUT_MS);
-        connection.setInstanceFollowRedirects(true);
-        connection.setRequestProperty("User-Agent", "PhantomSearch/0.2 (Android; public-web-search)");
-        connection.setRequestProperty("Accept", accept);
-        try {
-            int code = connection.getResponseCode();
-            if (code < 200 || code >= 300) throw new java.io.IOException("HTTP " + code);
-            try (InputStream input = connection.getInputStream(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-                byte[] buffer = new byte[8192];
-                int count;
-                while ((count = input.read(buffer)) != -1 && output.size() < 2_000_000) output.write(buffer, 0, count);
-                return new String(output.toByteArray(), StandardCharsets.UTF_8);
-            }
-        } finally { connection.disconnect(); }
+    private static List<PhantomSearchResult> openAlex(String query) throws Exception {
+        String url="https://api.openalex.org/works?search="+enc(query)+"&per-page=10";
+        JSONObject root=new JSONObject(get(url,"application/json"));
+        JSONArray rows=root.optJSONArray("results");
+        List<PhantomSearchResult> out=new ArrayList<>();
+        if(rows!=null) for(int i=0;i<rows.length();i++) {
+            JSONObject row=rows.getJSONObject(i);
+            String title=row.optString("title","");
+            String link=row.optString("doi","");
+            if(link.startsWith("https://doi.org/")) { /* already a canonical DOI URL */ }
+            else if(!link.isEmpty()) link="https://doi.org/"+link.replace("https://doi.org/","");
+            if(link.isEmpty()) link=row.optString("id","");
+            if(isHttp(link)) out.add(new PhantomSearchResult(title,link,"Scholarly work • "+row.optString("publication_year",""),"OpenAlex"));
+        }
+        return out;
     }
 
-    static boolean isHttp(String value) {
-        return value != null && (value.startsWith("https://") || value.startsWith("http://"));
+    private static List<PhantomSearchResult> crossref(String query) throws Exception {
+        JSONObject root=new JSONObject(get("https://api.crossref.org/works?rows=10&query="+enc(query),"application/json"));
+        JSONArray rows=root.getJSONObject("message").optJSONArray("items");
+        List<PhantomSearchResult> out=new ArrayList<>();
+        if(rows!=null) for(int i=0;i<rows.length();i++) {
+            JSONObject row=rows.getJSONObject(i);
+            JSONArray titles=row.optJSONArray("title");
+            String title=titles!=null && titles.length()>0 ? titles.optString(0,"") : "Untitled work";
+            String url=row.optString("URL","");
+            String author="";
+            JSONArray authors=row.optJSONArray("author");
+            if(authors!=null && authors.length()>0) author=authors.getJSONObject(0).optString("family","");
+            if(isHttp(url)) out.add(new PhantomSearchResult(title,url,author.isEmpty()?"Scholarly publication":"Author: "+author,"Crossref"));
+        }
+        return out;
     }
-    static String enc(String value) throws Exception { return URLEncoder.encode(value, "UTF-8"); }
-    static String stripTags(String value) { return value == null ? "" : value.replaceAll("(?is)<[^>]+>", " "); }
+
+    private static List<PhantomSearchResult> internetArchive(String query) throws Exception {
+        String endpoint="https://archive.org/advancedsearch.php?q="+enc(query)+"&fl[]=identifier,title,description&rows=10&page=1&output=json";
+        JSONObject root=new JSONObject(get(endpoint,"application/json"));
+        JSONArray rows=root.getJSONObject("response").optJSONArray("docs");
+        List<PhantomSearchResult> out=new ArrayList<>();
+        if(rows!=null) for(int i=0;i<rows.length();i++) {
+            JSONObject row=rows.getJSONObject(i);
+            String id=row.optString("identifier","");
+            if(!id.isEmpty()) out.add(new PhantomSearchResult(row.optString("title",id),
+                "https://archive.org/details/"+Uri.encode(id),clean(row.optString("description","")),"Internet Archive"));
+        }
+        return out;
+    }
+
+    static String get(String address,String accept) throws Exception {
+        HttpURLConnection c=(HttpURLConnection)new URL(address).openConnection();
+        c.setRequestMethod("GET"); c.setConnectTimeout(TIMEOUT_MS); c.setReadTimeout(TIMEOUT_MS);
+        c.setInstanceFollowRedirects(true);
+        c.setRequestProperty("User-Agent","PhantomSearch/0.2 (Android; public-web-search)");
+        c.setRequestProperty("Accept",accept);
+        try {
+            int code=c.getResponseCode();
+            if(code<200 || code>=300) throw new java.io.IOException("HTTP "+code);
+            try(InputStream in=c.getInputStream(); ByteArrayOutputStream out=new ByteArrayOutputStream()) {
+                byte[] buf=new byte[8192]; int n;
+                while((n=in.read(buf))!=-1 && out.size()<2_000_000) out.write(buf,0,n);
+                return new String(out.toByteArray(),StandardCharsets.UTF_8);
+            }
+        } finally { c.disconnect(); }
+    }
+    private static int score(PhantomSearchResult r) {
+        int s=0;
+        if(r.title!=null && !r.title.isEmpty()) s+=3;
+        if(r.snippet!=null && !r.snippet.isEmpty()) s+=2;
+        if("OpenAlex".equals(r.provider)||"Crossref".equals(r.provider)) s+=1;
+        return s;
+    }
+    private static String canonicalUrl(String value) {
+        String s=value.trim();
+        while(s.endsWith("/")) s=s.substring(0,s.length()-1);
+        return s.replaceFirst("(?i)^http://","https://");
+    }
+    static boolean isHttp(String value) { return value!=null && (value.startsWith("https://")||value.startsWith("http://")); }
+    static String enc(String value) throws Exception { return URLEncoder.encode(value,"UTF-8"); }
+    static String stripTags(String value) { return value==null?"":value.replaceAll("(?is)<[^>]+>"," "); }
     static String clean(String value) {
-        return value == null ? "" : value.replace("&amp;", "&").replace("&quot;", "\"")
-            .replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">")
-            .replaceAll("\\s+", " ").trim();
+        return value==null?"":value.replace("&amp;","&").replace("&quot;","\\\"").replace("&#39;","'")
+            .replace("&lt;","<").replace("&gt;",">").replaceAll("\\\\s+"," ").trim();
     }
     private static String decodeRedirect(String value) {
-        try {
-            Uri uri = Uri.parse(value);
-            String target = uri.getQueryParameter("uddg");
-            return target == null ? value : target;
-        } catch (Exception ignored) { return value; }
+        try { String target=Uri.parse(value).getQueryParameter("uddg"); return target==null?value:target; }
+        catch(Exception ignored) { return value; }
     }
 }
