@@ -98,14 +98,14 @@ public final class PhantomSearchProviderManager {
         StringBuilder out=new StringBuilder();
         SharedPreferences health=context.getSharedPreferences(HEALTH,0);
         for(Provider provider:list(context)) {
-            if(!provider.enabled) { out.append(provider.name).append(": disabled\\n"); continue; }
+            if(!provider.enabled) { out.append(provider.name).append(": disabled\n"); continue; }
             try {
                 List<PhantomSearchResult> sample=fetch(provider,"phantom health check");
                 health.edit().putInt(provider.name+".failures",0).putLong(provider.name+".last_ok",System.currentTimeMillis()).apply();
-                out.append(provider.name).append(": OK • ").append(sample.size()).append(" sample results\\n");
+                out.append(provider.name).append(": OK • ").append(sample.size()).append(" sample results\n");
             } catch(Exception e) {
                 health.edit().putInt(provider.name+".failures",health.getInt(provider.name+".failures",0)+1).putLong(provider.name+".failed_at",System.currentTimeMillis()).apply();
-                out.append(provider.name).append(": unavailable • ").append(e.getMessage()==null?"request failed":e.getMessage()).append('\\n');
+                out.append(provider.name).append(": unavailable • ").append(e.getMessage()==null?"request failed":e.getMessage()).append('\n');
             }
         }
         return out.toString();
