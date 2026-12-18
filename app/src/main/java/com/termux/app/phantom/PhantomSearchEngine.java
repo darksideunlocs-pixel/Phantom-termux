@@ -297,8 +297,7 @@ public final class PhantomSearchEngine {
                     catch (Exception ignored) { decodedKey = key.toLowerCase(java.util.Locale.ROOT); }
                     if (decodedKey.startsWith("utm_") || "gclid".equals(decodedKey)
                             || "fbclid".equals(decodedKey) || "msclkid".equals(decodedKey)
-                            || "mc_cid".equals(decodedKey) || "mc_eid".equals(decodedKey)
-                            || "ref".equals(decodedKey) || "source".equals(decodedKey)) continue;
+                            || "mc_cid".equals(decodedKey) || "mc_eid".equals(decodedKey)) continue;
                     kept.add(pair);
                 }
             }
