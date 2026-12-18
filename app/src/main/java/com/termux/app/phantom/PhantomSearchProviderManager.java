@@ -142,6 +142,12 @@ public final class PhantomSearchProviderManager {
 
     private static List<PhantomSearchResult> fetch(Provider p,String query) throws Exception {
         String endpoint=p.template.replace("{query}",java.net.URLEncoder.encode(query,"UTF-8"));
+        Uri parsed=Uri.parse(endpoint);
+        java.net.InetAddress[] addresses=java.net.InetAddress.getAllByName(parsed.getHost());
+        for(java.net.InetAddress address:addresses) {
+            if(address.isAnyLocalAddress() || address.isLoopbackAddress() || address.isLinkLocalAddress() || address.isSiteLocalAddress() || address.isMulticastAddress())
+                throw new java.io.IOException("Provider host resolves to a private or local address.");
+        }
         HttpURLConnection c=(HttpURLConnection)new URL(endpoint).openConnection();
         c.setConnectTimeout(6000); c.setReadTimeout(6000); c.setInstanceFollowRedirects(false);
         c.setRequestProperty("User-Agent","PhantomSearch/0.2 (custom-provider)");
@@ -198,7 +204,8 @@ public final class PhantomSearchProviderManager {
         try {
             Uri uri=Uri.parse(template.replace("{query}","phantomtest"));
             String host=uri.getHost();
-            if(host==null || host.isEmpty() || uri.getUserInfo()!=null || uri.getPort()!=-1 && uri.getPort()!=443) return false;
+            String authority=uri.getEncodedAuthority();
+            if(host==null || host.isEmpty() || authority==null || authority.contains("@") || uri.getPort()!=-1 && uri.getPort()!=443) return false;
             String h=host.toLowerCase(java.util.Locale.ROOT);
             if(h.equals("localhost") || h.endsWith(".localhost") || h.endsWith(".local") || h.equals("::1") || h.startsWith("10.") || h.startsWith("127.") || h.startsWith("192.168.") || h.startsWith("169.254.") || h.matches("172\\.(1[6-9]|2[0-9]|3[01])\\..*")) return false;
             return true;
