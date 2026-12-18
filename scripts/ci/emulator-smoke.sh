@@ -22,25 +22,54 @@ echo "Android boot completed."
 : "${APK_PATH:?APK_PATH was not exported by the APK validation step}"
 test -s "$APK_PATH"
 
-# sys.boot_completed can become 1 before PackageManager is registered.
-# Wait for the package service and retry streamed installs on transient
-# framework startup failures (for example, "Can't find service: package").
-INSTALL_DEADLINE=$((SECONDS + 240))
-installed=false
-while [ "$SECONDS" -lt "$INSTALL_DEADLINE" ]; do
-  if timeout 20s adb -s "$SERIAL" shell cmd package list packages >/dev/null 2>&1; then
-    if timeout 90s adb -s "$SERIAL" install -r "$APK_PATH"; then
-      installed=true
-      break
+# sys.boot_completed=1 and a registered package binder service do not prove
+# that PackageInstaller's storage dependencies are initialized. Exercise the
+# same install-session creation path as a real install, then abandon the probe.
+INSTALL_SESSION_DEADLINE=$((SECONDS + 300))
+storage_ready=false
+last_probe_output=""
+while [ "$SECONDS" -lt "$INSTALL_SESSION_DEADLINE" ]; do
+  if last_probe_output="$(timeout 30s adb -s "$SERIAL" shell pm install-create 2>&1)" \
+      && [[ "$last_probe_output" == *"Success"* ]]; then
+    session_id="$(printf '%s' "$last_probe_output" | grep -oE '\\[[0-9]+\\]' | tr -d '[]' | head -n 1)"
+    if [ -n "$session_id" ]; then
+      adb -s "$SERIAL" shell pm install-abandon "$session_id" >/dev/null 2>&1 || true
     fi
-  else
-    echo "PackageManager is not ready yet; waiting before retry."
+    storage_ready=true
+    break
   fi
+  echo "PackageInstaller is not ready; retrying install-session probe: ${last_probe_output:-<no output>}"
+  sleep 5
+done
+
+if [ "$storage_ready" != true ]; then
+  echo "::error::PackageInstaller/storage services did not become ready within 300 seconds."
+  echo "Last install-session probe: ${last_probe_output:-<none>}"
+  timeout 30s adb -s "$SERIAL" shell service list || true
+  timeout 30s adb -s "$SERIAL" logcat -d -t 500 || true
+  exit 1
+fi
+echo "PackageInstaller and storage services are ready."
+
+# Retry real installs separately: a framework restart can still interrupt
+# the install after the readiness probe has succeeded.
+INSTALL_DEADLINE=$((SECONDS + 300))
+installed=false
+last_install_output=""
+while [ "$SECONDS" -lt "$INSTALL_DEADLINE" ]; do
+  if last_install_output="$(timeout 180s adb -s "$SERIAL" install -r "$APK_PATH" 2>&1)" \
+      && [[ "$last_install_output" == *"Success"* ]]; then
+    echo "$last_install_output"
+    installed=true
+    break
+  fi
+  echo "APK install attempt did not complete successfully: ${last_install_output:-<no output>}"
   sleep 10
 done
 
 if [ "$installed" != true ]; then
-  echo "::error::Android PackageManager did not become ready and install the APK within 240 seconds."
+  echo "::error::APK installation did not succeed within 300 seconds after PackageInstaller became ready."
+  echo "Last adb install output: ${last_install_output:-<none>}"
   timeout 30s adb -s "$SERIAL" shell service list || true
   timeout 30s adb -s "$SERIAL" logcat -d -t 500 || true
   exit 1
