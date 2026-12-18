@@ -8,6 +8,7 @@ on:
       - 'phantom-search/v0.5-tool-catalog'
     paths:
       - 'app/**'
+      - 'scripts/ci/**'
       - 'gradle.properties'
       - 'build.gradle'
       - 'settings.gradle'
