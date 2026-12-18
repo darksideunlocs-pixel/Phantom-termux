@@ -30,7 +30,7 @@ public final class PhantomSearchEngine {
     private static final long COOLDOWN_MS = 60_000L;
     private static final String PREFS = "phantom_search_provider_health";
     private static final String[] PROVIDERS = {
-        "DuckDuckGo", "Bing RSS", "Wikipedia", "OpenAlex", "Crossref", "Internet Archive"
+        "DuckDuckGo", "Bing RSS", "Google News RSS", "GDELT", "Wikipedia", "OpenAlex", "Crossref", "Internet Archive", "arXiv", "PubMed"
     };
     private PhantomSearchEngine() {}
 
@@ -117,6 +117,10 @@ public final class PhantomSearchEngine {
             switch (name) {
                 case "DuckDuckGo": return duckDuckGo(q);
                 case "Bing RSS": return bingRss(q);
+                case "Google News RSS": return googleNewsRss(q);
+                case "GDELT": return gdelt(q);
+                case "arXiv": return arxiv(q);
+                case "PubMed": return pubMed(q);
                 case "Wikipedia": return wikipedia(q);
                 case "OpenAlex": return openAlex(q);
                 case "Crossref": return crossref(q);
@@ -234,6 +238,131 @@ public final class PhantomSearchEngine {
         return out;
     }
 
+
+    /** Public Google News RSS search; no key required. */
+    private static List<PhantomSearchResult> googleNewsRss(String query) throws Exception {
+        String endpoint = "https://news.google.com/rss/search?q=" + enc(query) + "&hl=en-US&gl=US&ceid=US:en";
+        return parseRss(get(endpoint, "application/rss+xml"), "Google News RSS", 12);
+    }
+
+    private static List<PhantomSearchResult> parseRss(String xml, String provider, int limit) throws Exception {
+        XmlPullParser parser = XmlPullParserFactory.newInstance().newPullParser();
+        parser.setInput(new java.io.StringReader(xml));
+        List<PhantomSearchResult> out = new ArrayList<>();
+        String title = "", link = "", description = "";
+        int event;
+        while ((event = parser.next()) != XmlPullParser.END_DOCUMENT && out.size() < limit) {
+            if (event == XmlPullParser.START_TAG) {
+                String tag = parser.getName();
+                if ("item".equalsIgnoreCase(tag)) { title = ""; link = ""; description = ""; }
+                else if ("title".equalsIgnoreCase(tag)) title = parser.nextText();
+                else if ("link".equalsIgnoreCase(tag)) link = parser.nextText();
+                else if ("description".equalsIgnoreCase(tag)) description = parser.nextText();
+            } else if (event == XmlPullParser.END_TAG && "item".equalsIgnoreCase(parser.getName()) && isHttp(link)) {
+                out.add(new PhantomSearchResult(clean(title), link, clean(stripTags(description)), provider));
+            }
+        }
+        return out;
+    }
+
+    /** GDELT DOC 2.1 free global-news search API. */
+    private static List<PhantomSearchResult> gdelt(String query) throws Exception {
+        String endpoint = "https://api.gdeltproject.org/api/v2/doc/doc?query=" + enc(query) + "&mode=ArtList&format=json&maxrecords=20&sort=HybridRel";
+        JSONObject root = new JSONObject(get(endpoint, "application/json"));
+        JSONArray rows = root.optJSONArray("articles");
+        List<PhantomSearchResult> out = new ArrayList<>();
+        if (rows != null) for (int i = 0; i < rows.length(); i++) {
+            JSONObject row = rows.optJSONObject(i);
+            if (row == null) continue;
+            String url = row.optString("url", "");
+            if (isHttp(url)) {
+                String snippet = row.optString("seendate", "");
+                String domain = row.optString("domain", "");
+                if (!domain.isEmpty()) snippet = snippet.isEmpty() ? domain : snippet + " • " + domain;
+                out.add(new PhantomSearchResult(row.optString("title", url), url, snippet, "GDELT"));
+            }
+        }
+        return out;
+    }
+
+    /** arXiv Atom API for open scholarly preprints. */
+    private static List<PhantomSearchResult> arxiv(String query) throws Exception {
+        String endpoint = "https://export.arxiv.org/api/query?search_query=all:" + enc(query) + "&start=0&max_results=12";
+        XmlPullParser parser = XmlPullParserFactory.newInstance().newPullParser();
+        parser.setInput(new java.io.StringReader(get(endpoint, "application/atom+xml,application/xml")));
+        List<PhantomSearchResult> out = new ArrayList<>();
+        String title = "", link = "", summary = "";
+        int event;
+        while ((event = parser.next()) != XmlPullParser.END_DOCUMENT && out.size() < 12) {
+            if (event == XmlPullParser.START_TAG) {
+                String tag = parser.getName();
+                if ("entry".equalsIgnoreCase(tag)) { title = ""; link = ""; summary = ""; }
+                else if ("title".equalsIgnoreCase(tag)) title = parser.nextText();
+                else if ("summary".equalsIgnoreCase(tag)) summary = parser.nextText();
+                else if ("id".equalsIgnoreCase(tag)) link = parser.nextText();
+            } else if (event == XmlPullParser.END_TAG && "entry".equalsIgnoreCase(parser.getName()) && isHttp(link)) {
+                out.add(new PhantomSearchResult(clean(title), link, clean(summary), "arXiv"));
+            }
+        }
+        return out;
+    }
+
+    /** PubMed E-utilities search and fetch, using the public NCBI endpoint. */
+    private static List<PhantomSearchResult> pubMed(String query) throws Exception {
+        String searchUrl = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&retmax=10&term=" + enc(query);
+        JSONObject search = new JSONObject(get(searchUrl, "application/json"));
+        JSONArray ids = search.getJSONObject("esearchresult").optJSONArray("idlist");
+        List<PhantomSearchResult> out = new ArrayList<>();
+        if (ids == null || ids.length() == 0) return out;
+        StringBuilder joined = new StringBuilder();
+        for (int i = 0; i < ids.length() && i < 10; i++) {
+            if (joined.length() > 0) joined.append(',');
+            joined.append(ids.optString(i));
+        }
+        String fetchUrl = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&retmode=xml&id=" + joined;
+        XmlPullParser parser = XmlPullParserFactory.newInstance().newPullParser();
+        parser.setInput(new java.io.StringReader(get(fetchUrl, "application/xml")));
+        String title = "", abstractText = "", pmid = "";
+        boolean inArticle = false;
+        int event;
+        while ((event = parser.next()) != XmlPullParser.END_DOCUMENT && out.size() < 10) {
+            if (event == XmlPullParser.START_TAG) {
+                String tag = parser.getName();
+                if ("PubmedArticle".equalsIgnoreCase(tag)) { title = ""; abstractText = ""; pmid = ""; inArticle = true; }
+                else if (inArticle && "ArticleTitle".equalsIgnoreCase(tag)) title = readElementText(parser);
+                else if (inArticle && "AbstractText".equalsIgnoreCase(tag)) {
+                    String part = readElementText(parser);
+                    abstractText = abstractText.isEmpty() ? part : abstractText + " " + part;
+                } else if (inArticle && "PMID".equalsIgnoreCase(tag)) pmid = readElementText(parser);
+            } else if (event == XmlPullParser.END_TAG && "PubmedArticle".equalsIgnoreCase(parser.getName())) {
+                if (!pmid.isEmpty()) out.add(new PhantomSearchResult(clean(title), "https://pubmed.ncbi.nlm.nih.gov/" + pmid + "/", clean(abstractText), "PubMed"));
+                inArticle = false;
+            }
+        }
+        return out;
+    }
+
+    /** Reads element text while tolerating nested inline markup in PubMed XML. */
+    private static String readElementText(XmlPullParser parser) throws Exception {
+        StringBuilder text = new StringBuilder();
+        int depth = 1;
+        while (depth > 0) {
+            int event = parser.next();
+            if (event == XmlPullParser.START_TAG) {
+                depth++;
+                text.append(' ');
+            } else if (event == XmlPullParser.END_TAG) {
+                depth--;
+                if (depth > 0) text.append(' ');
+            } else if (event == XmlPullParser.TEXT || event == XmlPullParser.CDSECT
+                    || event == XmlPullParser.ENTITY_REF) {
+                String part = parser.getText();
+                if (part != null) text.append(part);
+            }
+        }
+        return text.toString().replaceAll("\\s+", " ").trim();
+    }
+
     static String get(String address,String accept) throws Exception {
         HttpURLConnection c=(HttpURLConnection)new URL(address).openConnection();
         c.setRequestMethod("GET"); c.setConnectTimeout(TIMEOUT_MS); c.setReadTimeout(TIMEOUT_MS);
@@ -250,29 +379,48 @@ public final class PhantomSearchEngine {
             }
         } finally { c.disconnect(); }
     }
-    /** Query-aware deterministic ranking; title matches outweigh snippet-only matches. */
+    /** Deterministic BM25-inspired ranking: phrase, coverage, title position and context. */
     static int relevanceScore(PhantomSearchResult result, String query) {
         if (result == null) return Integer.MIN_VALUE;
         String title = result.title == null ? "" : result.title.toLowerCase(java.util.Locale.ROOT);
         String snippet = result.snippet == null ? "" : result.snippet.toLowerCase(java.util.Locale.ROOT);
-        String normalizedQuery = query == null ? "" : query.trim().toLowerCase(java.util.Locale.ROOT);
-        int score = title.isEmpty() ? 0 : 3;
-        if (!normalizedQuery.isEmpty()) {
-            if (title.contains(normalizedQuery)) score += 14;
-            if (snippet.contains(normalizedQuery)) score += 5;
-            String[] terms = normalizedQuery.split("\\s+");
-            int titleHits = 0;
-            int snippetHits = 0;
-            for (String term : terms) {
-                if (term.length() < 2) continue;
-                if (title.contains(term)) titleHits++;
-                if (snippet.contains(term)) snippetHits++;
+        String normalized = query == null ? "" : query.toLowerCase(java.util.Locale.ROOT)
+                .replaceAll("[^\\p{L}\\p{N}]+", " ").trim();
+        if (normalized.isEmpty()) return title.isEmpty() ? 0 : 3;
+        String[] terms = normalized.split("\\s+");
+        int score = title.isEmpty() ? 0 : 2;
+        if (title.equals(normalized)) score += 32;
+        else if (title.startsWith(normalized)) score += 22;
+        else if (title.contains(normalized)) score += 16;
+        int considered = 0, titleHits = 0, snippetHits = 0;
+        for (String term : terms) {
+            if (term.length() < 2) continue;
+            considered++;
+            int titleAt = title.indexOf(term);
+            int snippetAt = snippet.indexOf(term);
+            if (titleAt >= 0) {
+                titleHits++;
+                score += titleAt == 0 ? 8 : Math.max(2, 7 - Math.min(5, titleAt / 18));
+                if (containsWord(title, term)) score += 2;
             }
-            score += titleHits * 4 + snippetHits;
-            if (terms.length > 1 && titleHits == terms.length) score += 6;
+            if (snippetAt >= 0) { snippetHits++; score += 2; }
         }
-        if (result.snippet != null && !result.snippet.trim().isEmpty()) score += 1;
+        if (considered > 0) {
+            score += (titleHits * 12) / considered;
+            score += (snippetHits * 4) / considered;
+            if (titleHits == considered) score += 12;
+            else if (titleHits + snippetHits == considered) score += 5;
+        }
+        if (!snippet.isEmpty()) score += Math.min(4, snippet.length() / 120);
+        if (title.length() < 4) score -= 5;
+        if (title.matches("(?i)^(home|welcome|untitled|search results?)$")) score -= 10;
         return score;
+    }
+
+    private static boolean containsWord(String text, String term) {
+        return java.util.regex.Pattern.compile("(?<![\\p{L}\\p{N}])"
+                + java.util.regex.Pattern.quote(term) + "(?![\\p{L}\\p{N}])")
+                .matcher(text).find();
     }
 
     /** Canonicalizes result URLs and removes common analytics-only query parameters. */
@@ -297,8 +445,7 @@ public final class PhantomSearchEngine {
                     catch (Exception ignored) { decodedKey = key.toLowerCase(java.util.Locale.ROOT); }
                     if (decodedKey.startsWith("utm_") || "gclid".equals(decodedKey)
                             || "fbclid".equals(decodedKey) || "msclkid".equals(decodedKey)
-                            || "mc_cid".equals(decodedKey) || "mc_eid".equals(decodedKey)
-                            || "ref".equals(decodedKey) || "source".equals(decodedKey)) continue;
+                            || "mc_cid".equals(decodedKey) || "mc_eid".equals(decodedKey)) continue;
                     kept.add(pair);
                 }
             }

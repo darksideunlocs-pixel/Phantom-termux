@@ -1,11 +1,13 @@
-name: PHANTOM SEARCH v0.3 Android
+name: PHANTOM SEARCH v0.4 Android
 
 on:
   push:
     branches:
       - 'phantom-reaper/v0.2-security-suite'
+      - 'phantom-search/v0.4-search-quality'
     paths:
       - 'app/**'
+      - 'scripts/ci/**'
       - 'gradle.properties'
       - 'build.gradle'
       - 'settings.gradle'
@@ -56,6 +58,20 @@ jobs:
           sha256sum "$APK" | tee app/build/outputs/apk/debug/SHA256SUMS.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -E "package:|sdkVersion:|targetSdkVersion:"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
+      - name: Preinstall Android 15 emulator image with retries
+        run: |
+          installed=0
+          for attempt in 1 2 3; do
+            echo "Installing Android 15 x86_64 system image (attempt $attempt/3)"
+            if sdkmanager --install "system-images;android-35;default;x86_64"; then
+              installed=1
+              break
+            fi
+            rm -rf "$ANDROID_HOME/.temp"/*
+            sleep $((attempt * 10))
+          done
+          test "$installed" = "1"
+          sdkmanager --list_installed | grep -F "system-images;android-35;default;x86_64"
       - name: Install and launch on Android 15 emulator
         uses: reactivecircus/android-emulator-runner@v2
         env:
@@ -67,16 +83,11 @@ jobs:
           emulator-boot-timeout: 600
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: |
-            adb wait-for-device
-            until [ "$(adb shell getprop sys.boot_completed | tr -d '\\r')" = "1" ]; do sleep 5; done
-            adb install -r "$APK_PATH"
-            adb shell am start -W -n com.termux/.app.phantom.PhantomDashboardActivity
-            adb shell pidof com.termux
+          script: bash scripts/ci/emulator-smoke.sh
       - name: Upload installable debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: phantom-search-v0.3-android-debug
+          name: phantom-search-v0.4-android-debug
           path: |
             ${{ env.APK_PATH }}
             app/build/outputs/apk/debug/SHA256SUMS.txt
