@@ -1,4 +1,4 @@
-name: PHANTOM SEARCH v0.4 Android
+name: PHANTOM SEARCH v0.5 Android
 
 on:
   push:
@@ -83,7 +83,7 @@ jobs:
           profile: pixel_2
           emulator-boot-timeout: 600
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -dns-server 8.8.8.8,1.1.1.1 -netdelay none -netspeed full
           script: bash scripts/ci/emulator-smoke.sh
       - name: Upload installable debug APK
         uses: actions/upload-artifact@v4
