@@ -67,7 +67,7 @@ public final class PhantomToolCatalogActivity extends Activity {
             "Recover your own Google account; use the account previously synced to the device for supported recovery.", "https://accounts.google.com/signin/recovery"),
         new Tool("Google device protection help", "Android account recovery", "Android",
             "Official help for factory-reset protection and account verification. No FRP bypass.", "https://support.google.com/android/answer/9459346"),
-        new Tool("Apple Account Recovery", "Apple recovery", "iPhone • iPad • Mac • Windows",
+        new Tool("Apple / iCloud Account Recovery", "Apple recovery", "iPhone • iPad • Mac • Windows",
             "Recover access to your own Apple Account through Apple's official process.", "https://iforgot.apple.com/"),
         new Tool("Activation Lock support", "Apple recovery", "iPhone • iPad • Mac",
             "Apple's owner-support route for Activation Lock, including proof-of-purchase guidance.", "https://support.apple.com/108934"),
@@ -99,8 +99,12 @@ public final class PhantomToolCatalogActivity extends Activity {
             "Verizon's official device-unlock policy and support.", "https://www.verizon.com/support/device-unlocking-policy/"),
         new Tool("Google Account deletion", "Account management", "Web • Android • PC",
             "Delete your own Google Account or selected Google services after reviewing data export.", "https://myaccount.google.com/delete-services-or-account"),
-        new Tool("Apple data & privacy", "Account management", "iOS • macOS • Windows • web",
+        new Tool("Apple / iCloud data & privacy", "Account management", "iOS • macOS • Windows • web",
             "Request a copy of your data or delete your own Apple Account.", "https://privacy.apple.com/"),
+        new Tool("Windows local account management", "Windows account recovery", "Windows",
+            "Official instructions to add, change or remove a local account on a PC you administer.", "https://support.microsoft.com/windows"),
+        new Tool("Linux local account management", "Linux tools", "Linux",
+            "Reference for managing local users on systems you administer; use normal administrator authentication.", "https://man7.org/linux/man-pages/man8/userdel.8.html"),
         new Tool("Microsoft account closure", "Account management", "Windows • web",
             "Close your own Microsoft account after reviewing subscriptions, balances and recovery options.", "https://account.live.com/closeaccount.aspx")
     );
@@ -148,7 +152,7 @@ public final class PhantomToolCatalogActivity extends Activity {
 
         LinearLayout categories=new LinearLayout(this);
         categories.setOrientation(LinearLayout.HORIZONTAL);
-        String[] cats={"All categories","Security testing","Android","Apple","Windows","Linux","GSM","Account"};
+        String[] cats={"All categories","Security testing","Cross-platform","Android","Apple","Windows","Linux","GSM","Account"};
         for(String c:cats) {
             Button b=new Button(this);
             b.setText(c);
@@ -189,7 +193,7 @@ public final class PhantomToolCatalogActivity extends Activity {
                     && !("Windows".equals(category) && t.platforms.contains("Windows"))
                     && !("Linux".equals(category) && t.platforms.contains("Linux"))
                     && !("GSM".equals(category) && t.category.contains("GSM"))
-                    && !("Account".equals(category) && t.category.contains("account"))) continue;
+                    && !("Account".equals(category) && t.category.contains("account"))\n                    && !("Cross-platform".equals(category) && t.category.contains("Cross-platform"))) continue;
             }
             if(!t.matches(q)) continue;
             count++;
