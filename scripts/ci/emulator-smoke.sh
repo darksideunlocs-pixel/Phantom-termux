@@ -16,6 +16,7 @@ until [ "$(timeout 20s adb -s "$SERIAL" shell getprop sys.boot_completed | tr -d
   sleep 5
 done
 echo "Android boot completed."
+echo "Emulator DNS servers: $(adb -s "$SERIAL" shell getprop net.dns1 | tr -d '\r') $(adb -s "$SERIAL" shell getprop net.dns2 | tr -d '\r')"
 : "${APK_PATH:?APK_PATH was not exported by the APK validation step}"
 test -s "$APK_PATH"
 timeout 360s adb -s "$SERIAL" install -r "$APK_PATH"
