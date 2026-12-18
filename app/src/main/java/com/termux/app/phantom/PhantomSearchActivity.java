@@ -57,6 +57,7 @@ public class PhantomSearchActivity extends Activity {
         root.addView(query, matchWrap());
 
         root.addView(button("Search all providers", v -> runSearch()), spaced());
+        root.addView(button("Check provider health", v -> runHealthCheck()), spaced());
         root.addView(button("Export results as JSON", v -> exportResults(true)), spaced());
         root.addView(button("Export results as CSV", v -> exportResults(false)), spaced());
         TextView providers = new TextView(this);
@@ -102,8 +103,19 @@ public class PhantomSearchActivity extends Activity {
         status.setText("Searching DuckDuckGo, Bing RSS and Wikipedia…");
         resultList.removeAllViews();
         worker.execute(() -> {
-            List<PhantomSearchResult> found = PhantomSearchEngine.search(text);
+            List<PhantomSearchResult> found = PhantomSearchEngine.search(this, text);
             runOnUiThread(() -> showResults(found, "Search complete: " + found.size() + " unique results."));
+        });
+    }
+
+    private void runHealthCheck() {
+        status.setText("Checking six provider endpoints…");
+        worker.execute(() -> {
+            String result = PhantomSearchEngine.checkProviders(this);
+            String summary = PhantomSearchEngine.healthReport(this);
+            runOnUiThread(() -> {
+                status.setText("Provider health check complete:\n" + result + "\nHealth / failover state:\n" + summary);
+            });
         });
     }
 
