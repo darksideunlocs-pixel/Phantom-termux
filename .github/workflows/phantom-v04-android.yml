@@ -22,7 +22,7 @@ permissions:
 jobs:
   android-debug-apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -74,7 +74,7 @@ jobs:
           test "$installed" = "1"
           sdkmanager --list_installed | grep -F "system-images;android-35;default;x86_64"
       - name: Install and launch on Android 15 emulator
-        timeout-minutes: 20
+        timeout-minutes: 40
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: 'yes'
