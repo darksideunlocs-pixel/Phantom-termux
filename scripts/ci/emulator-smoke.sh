@@ -4,11 +4,32 @@ set -Eeuo pipefail
 SERIAL="${ANDROID_SERIAL:-emulator-5554}"
 export ANDROID_SERIAL="$SERIAL"
 echo "Using Android emulator: $SERIAL"
-adb devices -l
-timeout 90s adb -s "$SERIAL" wait-for-device
 
+# The emulator runner can start the virtual device before the host ADB daemon
+# is accepting connections. Restart the daemon after emulator startup, then
+# explicitly recover any transport left in the offline state.
+adb kill-server || true
+adb start-server
+adb devices -l
 BOOT_DEADLINE=$((SECONDS + 600))
-until [ "$(timeout 20s adb -s "$SERIAL" shell getprop sys.boot_completed | tr -d '\r\n')" = "1" ]; do
+DEVICE_READY=false
+until [ "$SECONDS" -ge "$BOOT_DEADLINE" ]; do
+  DEVICE_STATE="$(timeout 20s adb -s "$SERIAL" get-state 2>/dev/null | tr -d '\r\n' || true)"
+  if [ "$DEVICE_STATE" = "device" ]; then
+    DEVICE_READY=true
+    break
+  fi
+  echo "Waiting for ADB transport $SERIAL (state: ${DEVICE_STATE:-unavailable}); requesting reconnect."
+  adb reconnect offline >/dev/null 2>&1 || true
+  sleep 5
+done
+if [ "$DEVICE_READY" != true ]; then
+  echo "::error::ADB transport did not reach device state within 600 seconds."
+  adb devices -l
+  exit 1
+fi
+
+until [ "$(timeout 20s adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r\n')" = "1" ]; do
   if [ "$SECONDS" -ge "$BOOT_DEADLINE" ]; then
     echo "::error::Emulator did not complete boot within 600 seconds."
     adb devices -l
