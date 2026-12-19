@@ -36,7 +36,15 @@ jobs:
           test -n "$ANDROID_HOME"
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
           test -x "$SDKMANAGER"
-          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          SDK_TOOLS="$(dirname "$SDKMANAGER")"
+          test -x "$ANDROID_HOME/platform-tools/adb"
+          test -x "$ANDROID_HOME/emulator/emulator"
+          {
+            echo "$SDK_TOOLS"
+            echo "$ANDROID_HOME/platform-tools"
+            echo "$ANDROID_HOME/emulator"
+          } >> "$GITHUB_PATH"
+          echo "Android SDK command paths added: $SDK_TOOLS, $ANDROID_HOME/platform-tools, $ANDROID_HOME/emulator"
       - name: Install Android SDK and NDK
         run: |
           sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.14206865"
