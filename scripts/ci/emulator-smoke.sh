@@ -88,25 +88,42 @@ if [ "$storage_ready" != true ]; then
 fi
 echo "PackageInstaller and storage services are ready."
 
-# Retry real installs separately: a framework restart can still interrupt
-# the install after the readiness probe has succeeded.
-INSTALL_DEADLINE=$((SECONDS + 300))
+# Transfer the APK as a file first, then ask Android's package manager to
+# install that on-device file. This avoids adb install's streaming install
+# session being interrupted on slow hosted emulator runners.
+REMOTE_APK="/data/local/tmp/phantom-search-v0.5.apk"
+echo "Local APK size: $(stat -c '%s bytes' "$APK_PATH")"
+if ! timeout 360s adb -s "$SERIAL" push "$APK_PATH" "$REMOTE_APK"; then
+  echo "::error::APK file transfer to the Android emulator failed."
+  adb -s "$SERIAL" shell ls -l "$REMOTE_APK" || true
+  exit 1
+fi
+REMOTE_SIZE="$(timeout 30s adb -s "$SERIAL" shell stat -c '%s' "$REMOTE_APK" | tr -d '\r')"
+LOCAL_SIZE="$(stat -c '%s' "$APK_PATH")"
+echo "Transferred APK size: $REMOTE_SIZE bytes"
+if [ "$REMOTE_SIZE" != "$LOCAL_SIZE" ]; then
+  echo "::error::APK transfer size mismatch (local=$LOCAL_SIZE remote=$REMOTE_SIZE)."
+  exit 1
+fi
+
+INSTALL_DEADLINE=$((SECONDS + 600))
 installed=false
 last_install_output=""
 while [ "$SECONDS" -lt "$INSTALL_DEADLINE" ]; do
-  if last_install_output="$(timeout 45s adb -s "$SERIAL" install -r "$APK_PATH" 2>&1)" \
+  if last_install_output="$(timeout 240s adb -s "$SERIAL" shell pm install -r "$REMOTE_APK" 2>&1)" \
       && [[ "$last_install_output" == *"Success"* ]]; then
     echo "$last_install_output"
     installed=true
     break
   fi
-  echo "APK install attempt did not complete successfully: ${last_install_output:-<no output>}"
+  echo "On-device package install did not complete successfully: ${last_install_output:-<no output>}"
   sleep 10
 done
 
 if [ "$installed" != true ]; then
-  echo "::error::APK installation did not succeed within 300 seconds after PackageInstaller became ready."
-  echo "Last adb install output: ${last_install_output:-<none>}"
+  echo "::error::APK installation did not succeed within 600 seconds after file transfer."
+  echo "Last package-manager output: ${last_install_output:-<none>}"
+  timeout 30s adb -s "$SERIAL" shell ls -l "$REMOTE_APK" || true
   timeout 30s adb -s "$SERIAL" shell service list || true
   timeout 30s adb -s "$SERIAL" logcat -d -t 500 || true
   exit 1
