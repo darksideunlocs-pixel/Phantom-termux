@@ -400,11 +400,11 @@ public final class PhantomSearchEngine {
                 int code=c.getResponseCode();
                 if (code == 429 && attempt < 1) {
                     String retryAfter = c.getHeaderField("Retry-After");
-                    // GDELT commonly omits Retry-After; use a conservative cooldown
-                    // rather than hammering the public endpoint with rapid retries.
-                    long delayMs = 30000L;
+                    // GDELT commonly omits Retry-After and may rate-limit shared CI egress.
+                    // Wait longer before the single retry to avoid repeating a 429 burst.
+                    long delayMs = 120000L;
                     if (retryAfter != null) {
-                        try { delayMs = Math.max(5000L, Math.min(60000L, Long.parseLong(retryAfter.trim()) * 1000L)); }
+                        try { delayMs = Math.max(5000L, Math.min(180000L, Long.parseLong(retryAfter.trim()) * 1000L)); }
                         catch (NumberFormatException ignored) { /* use conservative fallback */ }
                     }
                     c.disconnect();
