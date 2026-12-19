@@ -69,8 +69,8 @@ jobs:
         run: |
           installed=0
           for attempt in 1 2 3; do
-            echo "Installing Android 15 x86_64 system image (attempt $attempt/3)"
-            if sdkmanager --install "system-images;android-35;default;x86_64"; then
+            echo "Installing Android 15 arm64-v8a system image (attempt $attempt/3)"
+            if sdkmanager --install "system-images;android-35;default;arm64-v8a"; then
               installed=1
               break
             fi
@@ -78,14 +78,14 @@ jobs:
             sleep $((attempt * 10))
           done
           test "$installed" = "1"
-          sdkmanager --list_installed | grep -F "system-images;android-35;default;x86_64"
+          sdkmanager --list_installed | grep -F "system-images;android-35;default;arm64-v8a"
       - name: Install and launch on Android 15 emulator
         timeout-minutes: 45
         env:
           ANDROID_SERIAL: emulator-5554
         run: |
           set -Eeuo pipefail
-          IMAGE="system-images;android-35;default;x86_64"
+          IMAGE="system-images;android-35;default;arm64-v8a"
           # Keep AVD creation and emulator lookup in one explicit location.
           export ANDROID_AVD_HOME="$HOME/.android/avd"
           mkdir -p "$ANDROID_AVD_HOME"
