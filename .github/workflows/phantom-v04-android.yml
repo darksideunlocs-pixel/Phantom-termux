@@ -81,7 +81,6 @@ jobs:
           set -Eeuo pipefail
           IMAGE="system-images;android-35;default;x86_64"
           echo no | avdmanager create avd --force -n phantom-ci --package "$IMAGE" --device pixel_2
-          printf 'hw.cpu.ncore=4\nhw.ramSize=3072\n' >> "$HOME/.android/avd/phantom-ci.avd/config.ini"
           adb start-server
           emulator -port 5554 -avd phantom-ci -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data -camera-back none -dns-server 8.8.8.8 -netdelay none -netspeed full -accel off &
           EMULATOR_PID=$!
