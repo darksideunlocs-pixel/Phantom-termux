@@ -96,7 +96,8 @@ public final class PhantomSearchEngine {
     /** Exercise each real endpoint/parser concurrently with a hard per-provider deadline. */
     public static String checkProviders(Context context) {
         SharedPreferences health = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        ExecutorService checks = Executors.newFixedThreadPool(PROVIDERS.length);
+        // Keep public-provider diagnostics sequential to avoid burst traffic and shared-IP rate limits.
+        ExecutorService checks = Executors.newSingleThreadExecutor();
         Map<String, Future<List<PhantomSearchResult>>> jobs = new LinkedHashMap<>();
         for (String provider : PROVIDERS) jobs.put(provider, checks.submit(providerTask(provider, "Android")));
         Map<String, String> reports = new LinkedHashMap<>();
@@ -376,20 +377,38 @@ public final class PhantomSearchEngine {
     }
 
     static String get(String address,String accept) throws Exception {
-        HttpURLConnection c=(HttpURLConnection)new URL(address).openConnection();
-        c.setRequestMethod("GET"); c.setConnectTimeout(TIMEOUT_MS); c.setReadTimeout(TIMEOUT_MS);
-        c.setInstanceFollowRedirects(true);
-        c.setRequestProperty("User-Agent","PhantomSearch/0.3 (Android; public-web-search)");
-        c.setRequestProperty("Accept",accept);
-        try {
-            int code=c.getResponseCode();
-            if(code<200 || code>=300) throw new java.io.IOException("HTTP "+code);
-            try(InputStream in=c.getInputStream(); ByteArrayOutputStream out=new ByteArrayOutputStream()) {
-                byte[] buf=new byte[8192]; int n;
-                while((n=in.read(buf))!=-1 && out.size()<2_000_000) out.write(buf,0,n);
-                return new String(out.toByteArray(),StandardCharsets.UTF_8);
-            }
-        } finally { c.disconnect(); }
+        for (int attempt = 0; attempt < 3; attempt++) {
+            HttpURLConnection c=(HttpURLConnection)new URL(address).openConnection();
+            c.setRequestMethod("GET"); c.setConnectTimeout(TIMEOUT_MS); c.setReadTimeout(TIMEOUT_MS);
+            c.setInstanceFollowRedirects(true);
+            c.setRequestProperty("User-Agent","PhantomSearch/0.5 (Android; public-web-search)");
+            c.setRequestProperty("Accept",accept);
+            try {
+                int code=c.getResponseCode();
+                if (code == 429 && attempt < 2) {
+                    String retryAfter = c.getHeaderField("Retry-After");
+                    long delayMs = 2000L * (attempt + 1);
+                    if (retryAfter != null) {
+                        try { delayMs = Math.max(1000L, Math.min(10000L, Long.parseLong(retryAfter.trim()) * 1000L)); }
+                        catch (NumberFormatException ignored) { /* use bounded exponential backoff */ }
+                    }
+                    c.disconnect();
+                    try { Thread.sleep(delayMs); }
+                    catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new java.io.IOException("interrupted while waiting for HTTP 429 retry", interrupted);
+                    }
+                    continue;
+                }
+                if(code<200 || code>=300) throw new java.io.IOException("HTTP "+code);
+                try(InputStream in=c.getInputStream(); ByteArrayOutputStream out=new ByteArrayOutputStream()) {
+                    byte[] buf=new byte[8192]; int n;
+                    while((n=in.read(buf))!=-1 && out.size()<2_000_000) out.write(buf,0,n);
+                    return new String(out.toByteArray(),StandardCharsets.UTF_8);
+                }
+            } finally { c.disconnect(); }
+        }
+        throw new java.io.IOException("HTTP 429 after retry limit");
     }
     /** Deterministic BM25-inspired ranking: phrase, coverage, title position and context. */
     static int relevanceScore(PhantomSearchResult result, String query) {
