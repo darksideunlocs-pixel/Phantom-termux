@@ -105,7 +105,7 @@ public final class PhantomSearchEngine {
             for (String provider : PROVIDERS) {
                 Future<List<PhantomSearchResult>> job = jobs.get(provider);
                 try {
-                    List<PhantomSearchResult> sample = job.get(20, TimeUnit.SECONDS);
+                    List<PhantomSearchResult> sample = job.get(55, TimeUnit.SECONDS);
                     if (sample == null || sample.isEmpty()) throw new java.io.IOException("provider returned zero parsed results");
                     markHealthy(health, provider);
                     reports.put(provider, provider + ": OK • " + sample.size() + " parsed results");
@@ -280,7 +280,7 @@ public final class PhantomSearchEngine {
 
     /** GDELT DOC 2.1 free global-news search API. */
     private static List<PhantomSearchResult> gdelt(String query) throws Exception {
-        String endpoint = "https://api.gdeltproject.org/api/v2/doc/doc?query=" + enc(query) + "&mode=ArtList&format=json&maxrecords=20&sort=HybridRel";
+        String endpoint = "https://api.gdeltproject.org/api/v2/doc/doc?query=" + enc(query) + "&mode=ArtList&format=json&maxrecords=10&timespan=7d&sort=HybridRel";
         JSONObject root = new JSONObject(get(endpoint, "application/json"));
         JSONArray rows = root.optJSONArray("articles");
         List<PhantomSearchResult> out = new ArrayList<>();
