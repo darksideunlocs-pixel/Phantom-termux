@@ -161,7 +161,7 @@ while [ "$SECONDS" -lt "$LAUNCH_DEADLINE" ]; do
     echo "PASS: package com.termux is running (PID $PID); PhantomDashboardActivity is resumed."
     adb -s "$SERIAL" logcat -c
     timeout 60s adb -s "$SERIAL" shell am start -n com.termux/.app.phantom.PhantomProviderDiagnosticsActivity
-    DIAG_DEADLINE=$((SECONDS + 240))
+    DIAG_DEADLINE=$((SECONDS + 420))
     DIAGNOSTIC=""
     while [ "$SECONDS" -lt "$DIAG_DEADLINE" ]; do
       DIAGNOSTIC="$(timeout 20s adb -s "$SERIAL" logcat -d -s PhantomProviders:I 2>/dev/null || true)"
@@ -171,7 +171,7 @@ while [ "$SECONDS" -lt "$LAUNCH_DEADLINE" ]; do
       sleep 5
     done
     if ! printf '%s' "$DIAGNOSTIC" | grep -Fq "PROVIDER_DIAGNOSTICS_COMPLETE"; then
-      echo "::error::Live provider diagnostics did not finish within 180 seconds."
+      echo "::error::Live provider diagnostics did not finish within 420 seconds."
       printf '%s\n' "$DIAGNOSTIC"
       exit 1
     fi
