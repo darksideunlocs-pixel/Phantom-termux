@@ -27,6 +27,7 @@ import java.util.concurrent.TimeUnit;
 /** Parallel public search adapters with persistent health/circuit-breaker state. */
 public final class PhantomSearchEngine {
     private static final int TIMEOUT_MS = 15000;
+    private static long lastGdeltRequestAt = 0L;
     private static final long COOLDOWN_MS = 60_000L;
     private static final String PREFS = "phantom_search_provider_health";
     private static final String[] PROVIDERS = {
@@ -105,7 +106,7 @@ public final class PhantomSearchEngine {
             for (String provider : PROVIDERS) {
                 Future<List<PhantomSearchResult>> job = jobs.get(provider);
                 try {
-                    List<PhantomSearchResult> sample = job.get(55, TimeUnit.SECONDS);
+                    List<PhantomSearchResult> sample = job.get(90, TimeUnit.SECONDS);
                     if (sample == null || sample.isEmpty()) throw new java.io.IOException("provider returned zero parsed results");
                     markHealthy(health, provider);
                     reports.put(provider, provider + ": OK • " + sample.size() + " parsed results");
@@ -280,6 +281,18 @@ public final class PhantomSearchEngine {
 
     /** GDELT DOC 2.1 free global-news search API. */
     private static List<PhantomSearchResult> gdelt(String query) throws Exception {
+        // GDELT DOC asks clients to keep requests at least five seconds apart.
+        synchronized (PhantomSearchEngine.class) {
+            long waitMs = 6000L - (System.currentTimeMillis() - lastGdeltRequestAt);
+            if (waitMs > 0) {
+                try { Thread.sleep(waitMs); }
+                catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new java.io.IOException("interrupted while waiting for GDELT request slot", interrupted);
+                }
+            }
+            lastGdeltRequestAt = System.currentTimeMillis();
+        }
         String endpoint = "https://api.gdeltproject.org/api/v2/doc/doc?query=" + enc(query) + "&mode=ArtList&format=json&maxrecords=10&timespan=7d&sort=HybridRel";
         JSONObject root = new JSONObject(get(endpoint, "application/json"));
         JSONArray rows = root.optJSONArray("articles");
@@ -385,12 +398,14 @@ public final class PhantomSearchEngine {
             c.setRequestProperty("Accept",accept);
             try {
                 int code=c.getResponseCode();
-                if (code == 429 && attempt < 2) {
+                if (code == 429 && attempt < 1) {
                     String retryAfter = c.getHeaderField("Retry-After");
-                    long delayMs = 2000L * (attempt + 1);
+                    // GDELT commonly omits Retry-After; use a conservative cooldown
+                    // rather than hammering the public endpoint with rapid retries.
+                    long delayMs = 30000L;
                     if (retryAfter != null) {
-                        try { delayMs = Math.max(1000L, Math.min(10000L, Long.parseLong(retryAfter.trim()) * 1000L)); }
-                        catch (NumberFormatException ignored) { /* use bounded exponential backoff */ }
+                        try { delayMs = Math.max(5000L, Math.min(60000L, Long.parseLong(retryAfter.trim()) * 1000L)); }
+                        catch (NumberFormatException ignored) { /* use conservative fallback */ }
                     }
                     c.disconnect();
                     try { Thread.sleep(delayMs); }
