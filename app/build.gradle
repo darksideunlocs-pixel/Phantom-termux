@@ -18,7 +18,7 @@ android {
     defaultConfig {
         minSdkVersion project.properties.minSdkVersion.toInteger()
         targetSdkVersion project.properties.targetSdkVersion.toInteger()
-        versionCode 119
+        versionCode 120
         versionName "0.4.0"
         if (appVersionName) versionName = appVersionName
         validateVersionName(versionName)
@@ -83,7 +83,7 @@ android {
         variant.outputs.all { output ->
             def abi = output.getFilter(com.android.build.OutputFile.ABI)
             def buildKind = variant.buildType.name
-            outputFileName = new File("phantom-reaper-nightmare-god_v0.4.0_" + buildKind + "_" + (abi ? abi : "universal") + ".apk")
+            outputFileName = new File("phantom-reaper-nightmare-god_v" + android.defaultConfig.versionName + "_" + buildKind + "_" + (abi ? abi : "universal") + ".apk")
         }
     }
 
