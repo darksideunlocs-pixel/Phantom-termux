@@ -26,7 +26,7 @@ import java.util.concurrent.TimeUnit;
 
 /** Parallel public search adapters with persistent health/circuit-breaker state. */
 public final class PhantomSearchEngine {
-    private static final int TIMEOUT_MS = 7000;
+    private static final int TIMEOUT_MS = 15000;
     private static final long COOLDOWN_MS = 60_000L;
     private static final String PREFS = "phantom_search_provider_health";
     private static final String[] PROVIDERS = {
@@ -104,7 +104,7 @@ public final class PhantomSearchEngine {
             for (String provider : PROVIDERS) {
                 Future<List<PhantomSearchResult>> job = jobs.get(provider);
                 try {
-                    List<PhantomSearchResult> sample = job.get(12, TimeUnit.SECONDS);
+                    List<PhantomSearchResult> sample = job.get(20, TimeUnit.SECONDS);
                     if (sample == null || sample.isEmpty()) throw new java.io.IOException("provider returned zero parsed results");
                     markHealthy(health, provider);
                     reports.put(provider, provider + ": OK • " + sample.size() + " parsed results");
