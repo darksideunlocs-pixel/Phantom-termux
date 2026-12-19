@@ -69,8 +69,8 @@ jobs:
         run: |
           installed=0
           for attempt in 1 2 3; do
-            echo "Installing Android 15 arm64-v8a system image (attempt $attempt/3)"
-            if sdkmanager --install "system-images;android-35;default;arm64-v8a"; then
+            echo "Installing Android 15 x86_64 system image (attempt $attempt/3)"
+            if sdkmanager --install "system-images;android-35;default;x86_64"; then
               installed=1
               break
             fi
@@ -78,14 +78,14 @@ jobs:
             sleep $((attempt * 10))
           done
           test "$installed" = "1"
-          sdkmanager --list_installed | grep -F "system-images;android-35;default;arm64-v8a"
+          sdkmanager --list_installed | grep -F "system-images;android-35;default;x86_64"
       - name: Install and launch on Android 15 emulator
         timeout-minutes: 45
         env:
           ANDROID_SERIAL: emulator-5554
         run: |
           set -Eeuo pipefail
-          IMAGE="system-images;android-35;default;arm64-v8a"
+          IMAGE="system-images;android-35;default;x86_64"
           # Keep AVD creation and emulator lookup in one explicit location.
           export ANDROID_AVD_HOME="$HOME/.android/avd"
           mkdir -p "$ANDROID_AVD_HOME"
@@ -96,16 +96,26 @@ jobs:
           test -d "$ANDROID_AVD_HOME/phantom-ci.avd"
           adb start-server
           EMULATOR_LOG="$RUNNER_TEMP/phantom-emulator.log"
-          # Prefer KVM when the hosted runner exposes it. Fall back to TCG only
-          # with the explicit opt-in required by recent Android Emulator builds.
-          if [ -e /dev/kvm ]; then
-            echo "KVM acceleration available; using hardware acceleration."
-            ACCEL_ARGS=(-accel on)
-          else
-            echo "KVM unavailable; explicitly enabling supported TCG software emulation."
-            export ANDROID_I_WANT_MY_TCG=yes
-            ACCEL_ARGS=(-accel off)
+          # Require usable KVM: mere existence of /dev/kvm is not sufficient.
+          # GitHub-hosted Linux runners provide sudo; grant the job user access,
+          # then fail early with diagnostics rather than attempting broken emulation.
+          if [ ! -e /dev/kvm ]; then
+            echo "::error::This runner does not expose /dev/kvm; select a KVM-capable Linux runner."
+            exit 1
           fi
+          echo "KVM device before permission check:"
+          ls -l /dev/kvm
+          id
+          if [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then
+            sudo chmod 666 /dev/kvm
+          fi
+          if [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then
+            echo "::error::Runner user cannot read/write /dev/kvm after permission repair."
+            ls -l /dev/kvm
+            exit 1
+          fi
+          echo "PASS: runner user can read and write /dev/kvm; hardware acceleration enabled."
+          ACCEL_ARGS=(-accel on)
           emulator -port 5554 -avd phantom-ci -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data -camera-back none -dns-server 8.8.8.8 -netdelay none -netspeed full "${ACCEL_ARGS[@]}" >"$EMULATOR_LOG" 2>&1 &
           EMULATOR_PID=$!
           cleanup() {
