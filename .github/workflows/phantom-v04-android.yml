@@ -97,8 +97,8 @@ jobs:
           trap cleanup EXIT
           BOOT_DEADLINE=$((SECONDS + 900))
           until [ "$SECONDS" -ge "$BOOT_DEADLINE" ]; do
-            STATE="$(timeout 20s adb -s "$ANDROID_SERIAL" get-state 2>/dev/null | tr -d '\\r\\n' || true)"
-            if [ "$STATE" = "device" ] && [ "$(timeout 20s adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r\\n' || true)" = "1" ]; then
+            STATE="$(timeout 20s adb -s "$ANDROID_SERIAL" get-state 2>/dev/null | tr -d '\r\n' || true)"
+            if [ "$STATE" = "device" ] && [ "$(timeout 20s adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r\n' || true)" = "1" ]; then
               break
             fi
             sleep 5
