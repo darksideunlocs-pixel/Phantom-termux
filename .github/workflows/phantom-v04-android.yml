@@ -96,7 +96,17 @@ jobs:
           test -d "$ANDROID_AVD_HOME/phantom-ci.avd"
           adb start-server
           EMULATOR_LOG="$RUNNER_TEMP/phantom-emulator.log"
-          emulator -port 5554 -avd phantom-ci -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data -camera-back none -dns-server 8.8.8.8 -netdelay none -netspeed full -accel off >"$EMULATOR_LOG" 2>&1 &
+          # Prefer KVM when the hosted runner exposes it. Fall back to TCG only
+          # with the explicit opt-in required by recent Android Emulator builds.
+          if [ -e /dev/kvm ]; then
+            echo "KVM acceleration available; using hardware acceleration."
+            ACCEL_ARGS=(-accel on)
+          else
+            echo "KVM unavailable; explicitly enabling supported TCG software emulation."
+            export ANDROID_I_WANT_MY_TCG=yes
+            ACCEL_ARGS=(-accel off)
+          fi
+          emulator -port 5554 -avd phantom-ci -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data -camera-back none -dns-server 8.8.8.8 -netdelay none -netspeed full "${ACCEL_ARGS[@]}" >"$EMULATOR_LOG" 2>&1 &
           EMULATOR_PID=$!
           cleanup() {
             adb -s "$ANDROID_SERIAL" emu kill >/dev/null 2>&1 || true
