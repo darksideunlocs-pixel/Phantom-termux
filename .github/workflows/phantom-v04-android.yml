@@ -1,10 +1,11 @@
-name: PHANTOM SEARCH v0.4 Android
+name: PHANTOM SEARCH v0.5 Android
 
 on:
   push:
     branches:
       - 'phantom-reaper/v0.2-security-suite'
       - 'phantom-search/v0.4-search-quality'
+      - 'phantom-search/v0.5-tool-catalog'
     paths:
       - 'app/**'
       - 'scripts/ci/**'
@@ -21,7 +22,7 @@ permissions:
 jobs:
   android-debug-apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -35,17 +36,23 @@ jobs:
           test -n "$ANDROID_HOME"
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
           test -x "$SDKMANAGER"
-          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          SDK_TOOLS="$(dirname "$SDKMANAGER")"
+          {
+            echo "$SDK_TOOLS"
+            echo "$ANDROID_HOME/platform-tools"
+            echo "$ANDROID_HOME/emulator"
+          } >> "$GITHUB_PATH"
+          echo "Android SDK command paths added: $SDK_TOOLS, $ANDROID_HOME/platform-tools, $ANDROID_HOME/emulator"
       - name: Install Android SDK and NDK
         run: |
-          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.14206865"
+          sdkmanager --install "platform-tools" "emulator" "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.14206865"
           yes | sdkmanager --licenses
       - name: Build and run unit tests
         env:
           TERMUX_PACKAGE_VARIANT: apt-android-7
           TERMUX_SPLIT_APKS_FOR_DEBUG_BUILDS: '0'
-          TERMUX_APP_VERSION_NAME: 0.4.0
-          TERMUX_APK_VERSION_TAG: phantom-reaper-nightmare-god-v0.4.0
+          TERMUX_APP_VERSION_NAME: 0.5.0
+          TERMUX_APK_VERSION_TAG: phantom-reaper-nightmare-god-v0.5.0
         run: |
           chmod +x ./gradlew
           ./gradlew --no-daemon clean assembleDebug testDebugUnitTest
@@ -73,21 +80,74 @@ jobs:
           test "$installed" = "1"
           sdkmanager --list_installed | grep -F "system-images;android-35;default;x86_64"
       - name: Install and launch on Android 15 emulator
-        uses: reactivecircus/android-emulator-runner@v2
+        timeout-minutes: 45
         env:
-          ANDROID_I_WANT_MY_TCG: 'yes'
-        with:
-          api-level: 35
-          arch: x86_64
-          profile: pixel_2
-          emulator-boot-timeout: 600
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash scripts/ci/emulator-smoke.sh
+          ANDROID_SERIAL: emulator-5554
+        run: |
+          set -Eeuo pipefail
+          IMAGE="system-images;android-35;default;x86_64"
+          # Keep AVD creation and emulator lookup in one explicit location.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\\n' | avdmanager create avd --force -n phantom-ci --package "$IMAGE" --device pixel_2
+          echo "AVD profiles created:"
+          avdmanager list avd
+          test -s "$ANDROID_AVD_HOME/phantom-ci.ini"
+          test -d "$ANDROID_AVD_HOME/phantom-ci.avd"
+          adb start-server
+          EMULATOR_LOG="$RUNNER_TEMP/phantom-emulator.log"
+          # Require usable KVM: mere existence of /dev/kvm is not sufficient.
+          # GitHub-hosted Linux runners provide sudo; grant the job user access,
+          # then fail early with diagnostics rather than attempting broken emulation.
+          if [ ! -e /dev/kvm ]; then
+            echo "::error::This runner does not expose /dev/kvm; select a KVM-capable Linux runner."
+            exit 1
+          fi
+          echo "KVM device before permission check:"
+          ls -l /dev/kvm
+          id
+          if [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then
+            sudo chmod 666 /dev/kvm
+          fi
+          if [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then
+            echo "::error::Runner user cannot read/write /dev/kvm after permission repair."
+            ls -l /dev/kvm
+            exit 1
+          fi
+          echo "PASS: runner user can read and write /dev/kvm; hardware acceleration enabled."
+          ACCEL_ARGS=(-accel on)
+          emulator -port 5554 -avd phantom-ci -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data -camera-back none -dns-server 8.8.8.8 -netdelay none -netspeed full "${ACCEL_ARGS[@]}" >"$EMULATOR_LOG" 2>&1 &
+          EMULATOR_PID=$!
+          cleanup() {
+            adb -s "$ANDROID_SERIAL" emu kill >/dev/null 2>&1 || true
+            wait "$EMULATOR_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          BOOT_DEADLINE=$((SECONDS + 600))
+          until [ "$SECONDS" -ge "$BOOT_DEADLINE" ]; do
+            if ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
+              echo "::error::Android emulator process exited before boot completed."
+              cat "$EMULATOR_LOG" || true
+              exit 1
+            fi
+            STATE="$(timeout 20s adb -s "$ANDROID_SERIAL" get-state 2>/dev/null | tr -d '\\r\\n' || true)"
+            if [ "$STATE" = "device" ] && [ "$(timeout 20s adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r\\n' || true)" = "1" ]; then
+              break
+            fi
+            sleep 5
+          done
+          if [ "$SECONDS" -ge "$BOOT_DEADLINE" ]; then
+            echo "::error::Android emulator did not complete boot within 600 seconds."
+            cat "$EMULATOR_LOG" || true
+            adb devices -l || true
+            exit 1
+          fi
+          echo "Emulator booted; handing off to the full APK/network/provider smoke test."
+          bash scripts/ci/emulator-smoke.sh
       - name: Upload installable debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: phantom-search-v0.4-android-debug
+          name: phantom-search-v0.5-android-debug
           path: |
             ${{ env.APK_PATH }}
             app/build/outputs/apk/debug/SHA256SUMS.txt

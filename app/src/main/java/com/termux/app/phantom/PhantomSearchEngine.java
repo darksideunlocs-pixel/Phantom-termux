@@ -26,7 +26,8 @@ import java.util.concurrent.TimeUnit;
 
 /** Parallel public search adapters with persistent health/circuit-breaker state. */
 public final class PhantomSearchEngine {
-    private static final int TIMEOUT_MS = 7000;
+    private static final int TIMEOUT_MS = 15000;
+    private static long lastGdeltRequestAt = 0L;
     private static final long COOLDOWN_MS = 60_000L;
     private static final String PREFS = "phantom_search_provider_health";
     private static final String[] PROVIDERS = {
@@ -93,22 +94,35 @@ public final class PhantomSearchEngine {
         return report.toString();
     }
 
-    /** Exercise each real search endpoint and parser; connectivity-only pings are insufficient. */
+    /** Exercise each real endpoint/parser concurrently with a hard per-provider deadline. */
     public static String checkProviders(Context context) {
         SharedPreferences health = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        StringBuilder out = new StringBuilder();
-        for (String provider : PROVIDERS) {
-            try {
-                List<PhantomSearchResult> sample = providerTask(provider, "phantom search test").call();
-                if (sample == null) throw new java.io.IOException("provider returned no response");
-                markHealthy(health, provider);
-                out.append(provider).append(": OK • ").append(sample.size()).append(" parsed results\n");
-            } catch (Exception e) {
-                markFailed(health, provider);
-                String reason = e.getMessage() == null ? "request or parsing failed" : e.getMessage();
-                out.append(provider).append(": unavailable • ").append(reason).append('\n');
+        // Keep public-provider diagnostics sequential to avoid burst traffic and shared-IP rate limits.
+        ExecutorService checks = Executors.newSingleThreadExecutor();
+        Map<String, Future<List<PhantomSearchResult>>> jobs = new LinkedHashMap<>();
+        for (String provider : PROVIDERS) jobs.put(provider, checks.submit(providerTask(provider, "Android")));
+        Map<String, String> reports = new LinkedHashMap<>();
+        try {
+            for (String provider : PROVIDERS) {
+                Future<List<PhantomSearchResult>> job = jobs.get(provider);
+                try {
+                    List<PhantomSearchResult> sample = job.get(90, TimeUnit.SECONDS);
+                    if (sample == null || sample.isEmpty()) throw new java.io.IOException("provider returned zero parsed results");
+                    markHealthy(health, provider);
+                    reports.put(provider, provider + ": OK • " + sample.size() + " parsed results");
+                } catch (Exception e) {
+                    job.cancel(true);
+                    markFailed(health, provider);
+                    Throwable cause = e instanceof java.util.concurrent.ExecutionException && e.getCause() != null ? e.getCause() : e;
+                    String reason = cause.getMessage() == null ? cause.getClass().getSimpleName() : cause.getMessage();
+                    reports.put(provider, provider + ": unavailable • " + reason);
+                }
             }
+        } finally {
+            checks.shutdownNow();
         }
+        StringBuilder out = new StringBuilder();
+        for (String provider : PROVIDERS) out.append(reports.get(provider)).append(System.lineSeparator());
         return out.toString();
     }
 
@@ -267,7 +281,19 @@ public final class PhantomSearchEngine {
 
     /** GDELT DOC 2.1 free global-news search API. */
     private static List<PhantomSearchResult> gdelt(String query) throws Exception {
-        String endpoint = "https://api.gdeltproject.org/api/v2/doc/doc?query=" + enc(query) + "&mode=ArtList&format=json&maxrecords=20&sort=HybridRel";
+        // GDELT DOC asks clients to keep requests at least five seconds apart.
+        synchronized (PhantomSearchEngine.class) {
+            long waitMs = 6000L - (System.currentTimeMillis() - lastGdeltRequestAt);
+            if (waitMs > 0) {
+                try { Thread.sleep(waitMs); }
+                catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new java.io.IOException("interrupted while waiting for GDELT request slot", interrupted);
+                }
+            }
+            lastGdeltRequestAt = System.currentTimeMillis();
+        }
+        String endpoint = "https://api.gdeltproject.org/api/v2/doc/doc?query=" + enc(query) + "&mode=ArtList&format=json&maxrecords=10&timespan=7d&sort=HybridRel";
         JSONObject root = new JSONObject(get(endpoint, "application/json"));
         JSONArray rows = root.optJSONArray("articles");
         List<PhantomSearchResult> out = new ArrayList<>();
@@ -364,20 +390,42 @@ public final class PhantomSearchEngine {
     }
 
     static String get(String address,String accept) throws Exception {
-        HttpURLConnection c=(HttpURLConnection)new URL(address).openConnection();
-        c.setRequestMethod("GET"); c.setConnectTimeout(TIMEOUT_MS); c.setReadTimeout(TIMEOUT_MS);
-        c.setInstanceFollowRedirects(true);
-        c.setRequestProperty("User-Agent","PhantomSearch/0.3 (Android; public-web-search)");
-        c.setRequestProperty("Accept",accept);
-        try {
-            int code=c.getResponseCode();
-            if(code<200 || code>=300) throw new java.io.IOException("HTTP "+code);
-            try(InputStream in=c.getInputStream(); ByteArrayOutputStream out=new ByteArrayOutputStream()) {
-                byte[] buf=new byte[8192]; int n;
-                while((n=in.read(buf))!=-1 && out.size()<2_000_000) out.write(buf,0,n);
-                return new String(out.toByteArray(),StandardCharsets.UTF_8);
-            }
-        } finally { c.disconnect(); }
+        for (int attempt = 0; attempt < 3; attempt++) {
+            HttpURLConnection c=(HttpURLConnection)new URL(address).openConnection();
+            c.setRequestMethod("GET"); c.setConnectTimeout(TIMEOUT_MS); c.setReadTimeout(TIMEOUT_MS);
+            c.setInstanceFollowRedirects(true);
+            c.setRequestProperty("User-Agent","PhantomSearch/0.5 (Android; public-web-search)");
+            c.setRequestProperty("Accept",accept);
+            try {
+                int code=c.getResponseCode();
+                if (code == 429 && attempt < 1) {
+                    String retryAfter = c.getHeaderField("Retry-After");
+                    // GDELT commonly omits Retry-After and may rate-limit shared CI egress.
+                    // Keep the retry inside the 90-second provider diagnostic deadline.
+                    // A longer server Retry-After is treated as a temporary provider failure
+                    // rather than sleeping until the diagnostic cancels the request.
+                    long delayMs = 30000L;
+                    if (retryAfter != null) {
+                        try { delayMs = Math.max(5000L, Math.min(45000L, Long.parseLong(retryAfter.trim()) * 1000L)); }
+                        catch (NumberFormatException ignored) { /* use conservative fallback */ }
+                    }
+                    c.disconnect();
+                    try { Thread.sleep(delayMs); }
+                    catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new java.io.IOException("interrupted while waiting for HTTP 429 retry", interrupted);
+                    }
+                    continue;
+                }
+                if(code<200 || code>=300) throw new java.io.IOException("HTTP "+code);
+                try(InputStream in=c.getInputStream(); ByteArrayOutputStream out=new ByteArrayOutputStream()) {
+                    byte[] buf=new byte[8192]; int n;
+                    while((n=in.read(buf))!=-1 && out.size()<2_000_000) out.write(buf,0,n);
+                    return new String(out.toByteArray(),StandardCharsets.UTF_8);
+                }
+            } finally { c.disconnect(); }
+        }
+        throw new java.io.IOException("HTTP 429 after retry limit");
     }
     /** Deterministic BM25-inspired ranking: phrase, coverage, title position and context. */
     static int relevanceScore(PhantomSearchResult result, String query) {
