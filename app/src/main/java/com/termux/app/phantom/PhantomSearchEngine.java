@@ -401,10 +401,12 @@ public final class PhantomSearchEngine {
                 if (code == 429 && attempt < 1) {
                     String retryAfter = c.getHeaderField("Retry-After");
                     // GDELT commonly omits Retry-After and may rate-limit shared CI egress.
-                    // Wait longer before the single retry to avoid repeating a 429 burst.
-                    long delayMs = 120000L;
+                    // Keep the retry inside the 90-second provider diagnostic deadline.
+                    // A longer server Retry-After is treated as a temporary provider failure
+                    // rather than sleeping until the diagnostic cancels the request.
+                    long delayMs = 30000L;
                     if (retryAfter != null) {
-                        try { delayMs = Math.max(5000L, Math.min(180000L, Long.parseLong(retryAfter.trim()) * 1000L)); }
+                        try { delayMs = Math.max(5000L, Math.min(45000L, Long.parseLong(retryAfter.trim()) * 1000L)); }
                         catch (NumberFormatException ignored) { /* use conservative fallback */ }
                     }
                     c.disconnect();
